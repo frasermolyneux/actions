@@ -88,7 +88,7 @@ jobs:
       - name: Verify pinned extractor source-format contracts
         run: node --test repository-analysis-codeql/extractor.test.mjs
       - id: init
-        uses: github/codeql-action/init@33d7b85da1a04171e211befe2c739303b9a4c066
+        uses: github/codeql-action/init@1bd86f2fdb4b86187fa4059f16f31a3202acc9ea
         env:
           CODEQL_ACTION_OVERLAY_ANALYSIS: "false"
         with:
@@ -96,7 +96,7 @@ jobs:
           build-mode: none
           tools: https://github.com/github/codeql-action/releases/download/codeql-bundle-v2.27.1/codeql-bundle-linux64.tar.gz
       - id: analyze
-        uses: github/codeql-action/analyze@33d7b85da1a04171e211befe2c739303b9a4c066
+        uses: github/codeql-action/analyze@1bd86f2fdb4b86187fa4059f16f31a3202acc9ea
         with:
           category: /language:${{ matrix.language }}
           upload: never
@@ -115,7 +115,7 @@ jobs:
         run: node repository-analysis-codeql/integration.mjs
       - name: Publish only validated same-source output after live-public reauthorization
         id: publish
-        uses: github/codeql-action/upload-sarif@33d7b85da1a04171e211befe2c739303b9a4c066
+        uses: github/codeql-action/upload-sarif@1bd86f2fdb4b86187fa4059f16f31a3202acc9ea
         with:
           sarif_file: ${{ steps.analyze.outputs.sarif-output }}
           category: /language:${{ matrix.language }}
@@ -210,7 +210,7 @@ jobs:
           assert(context.codeql.languages.includes(process.env.LANGUAGE));
           NODE
       - id: init
-        uses: github/codeql-action/init@33d7b85da1a04171e211befe2c739303b9a4c066
+        uses: github/codeql-action/init@1bd86f2fdb4b86187fa4059f16f31a3202acc9ea
         env:
           CODEQL_ACTION_OVERLAY_ANALYSIS: "false"
         with:
@@ -227,7 +227,7 @@ jobs:
           source-directory: ${{ github.workspace }}/${{ matrix.directory }}
           github-token: ${{ github.token }}
       - id: analyze
-        uses: github/codeql-action/analyze@33d7b85da1a04171e211befe2c739303b9a4c066
+        uses: github/codeql-action/analyze@1bd86f2fdb4b86187fa4059f16f31a3202acc9ea
         with:
           upload: never
           upload-database: false
@@ -293,7 +293,7 @@ jobs:
           assert(context.codeql.languages.includes("javascript-typescript"));
           NODE
       - id: init
-        uses: github/codeql-action/init@33d7b85da1a04171e211befe2c739303b9a4c066
+        uses: github/codeql-action/init@1bd86f2fdb4b86187fa4059f16f31a3202acc9ea
         env:
           CODEQL_ACTION_OVERLAY_ANALYSIS: "false"
         with:
@@ -301,7 +301,7 @@ jobs:
           build-mode: none
           tools: https://github.com/github/codeql-action/releases/download/codeql-bundle-v2.27.1/codeql-bundle-linux64.tar.gz
       - id: analyze
-        uses: github/codeql-action/analyze@33d7b85da1a04171e211befe2c739303b9a4c066
+        uses: github/codeql-action/analyze@1bd86f2fdb4b86187fa4059f16f31a3202acc9ea
         with:
           upload: never
           upload-database: false
