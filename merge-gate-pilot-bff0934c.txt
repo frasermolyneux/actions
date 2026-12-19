@@ -1,0 +1,2 @@
+Non-production merge enforcement fixture.
+This branch must never merge into main.
