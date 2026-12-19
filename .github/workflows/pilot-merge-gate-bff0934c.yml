@@ -1,0 +1,32 @@
+name: Isolated merge gate pilot bff0934c
+on:
+  push:
+    branches: [pilot-merge-gate-bff0934c-head]
+permissions: {}
+jobs:
+  publish-fixture:
+    name: Publish isolated fixture check
+    runs-on: ubuntu-latest
+    permissions:
+      checks: write
+    steps:
+      - name: Allow wrong-publisher admission probe
+        shell: bash
+        run: sleep 45
+      - name: Publish fixture success (not a real review gate)
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3
+        with:
+          script: |
+            const check = await github.rest.checks.create({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              name: 'pilot-merge-admission-bff0934c',
+              head_sha: context.sha,
+              status: 'completed',
+              conclusion: 'success',
+              output: {
+                title: 'Isolated native-enforcement fixture',
+                summary: 'A fixture success used to test native invalidation; this is not review admission.'
+              }
+            });
+            core.info(`Fixture check ${check.data.id}, App ${check.data.app.id}, SHA ${check.data.head_sha}`);
