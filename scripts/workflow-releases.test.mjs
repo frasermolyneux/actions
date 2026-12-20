@@ -41,3 +41,16 @@ test("updated composite dependencies retain reviewed complete SHA pins", async (
     assert.ok(refs.every(([ref]) => /@[a-f0-9]{40}$/.test(ref)), file);
   }
 });
+
+test("SDK consumers release when their commit-bound setup dependency changes", async () => {
+  const marker = '"$ACTION" == "dotnet-ci" ||';
+  const section = release.slice(release.indexOf(marker));
+  assert.ok(release.includes(marker));
+  assert.match(section, /PATTERN="\^\(\$\{ACTION\}\|dotnet-sdk-setup\)\/"/);
+  for (const name of ["dotnet-ci", "dotnet-func-ci", "dotnet-web-ci", "dotnet-playwright-tests"]) {
+    const version = JSON.parse(await read(`${name}/version.json`));
+    assert.ok(version.pathFilters.includes(":/dotnet-sdk-setup"), name);
+    assert.ok(order.indexOf("dotnet-sdk-setup") < order.indexOf(name), name);
+    assert.match(await read(`${name}/action.yml`), /uses:\s+\$\/dotnet-sdk-setup/);
+  }
+});

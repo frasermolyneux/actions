@@ -196,7 +196,7 @@ class ArgumentTests(unittest.TestCase):
             output.touch()
             environment = {
                 **os.environ,
-                "DOTNET_VERSIONS": '9.0.x\nEOF\nFORGED=1\n$(throw "injected")',
+                "DOTNET_VERSIONS": '11.0.x\nEOF\nFORGED=1\n$(throw "injected")',
                 "GITHUB_OUTPUT": str(output),
             }
             result = subprocess.run(
@@ -210,9 +210,27 @@ class ArgumentTests(unittest.TestCase):
             key, delimiter = lines[0].split("<<", 1)
             self.assertEqual(key, "stable_versions")
             self.assertNotEqual(delimiter, "EOF")
-            self.assertEqual(lines[1:5], ["9.0.x", "EOF", "FORGED=1", '$(throw "injected")'])
+            self.assertEqual(lines[1:5], ["11.0.x", "EOF", "FORGED=1", '$(throw "injected")'])
             self.assertEqual(lines[5], delimiter)
 
+    def test_dotnet_version_list_supports_commas_newlines_and_previews(self):
+        script = step_script("dotnet-sdk-setup/action.yml", "Resolve .NET SDK versions")
+        with tempfile.TemporaryDirectory() as temporary:
+            output = Path(temporary, "output")
+            output.touch()
+            result = subprocess.run(
+                [required_executable("pwsh"), "-NoProfile", "-NonInteractive", "-Command", script],
+                env={**os.environ, "DOTNET_VERSIONS": "10.0.x, 11.0.x\n12.0.x-preview", "GITHUB_OUTPUT": str(output)},
+                text=True, capture_output=True,
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            lines = output.read_text(encoding="utf-8-sig").splitlines()
+            stable_marker = lines[0].split("<<", 1)[1]
+            preview_marker = lines[4].split("<<", 1)[1]
+            self.assertEqual(lines, [
+                f"stable_versions<<{stable_marker}", "10.0.x", "11.0.x", stable_marker,
+                f"preview_versions<<{preview_marker}", "12.0.x", preview_marker,
+            ])
     def test_dotnet_restore_uses_source_as_one_literal_path(self):
         names = ("dotnet-ci", "dotnet-func-ci", "dotnet-web-ci", "dotnet-playwright-tests", "run-api-integration-tests")
         with tempfile.TemporaryDirectory() as temporary:

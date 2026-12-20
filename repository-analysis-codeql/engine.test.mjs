@@ -21,7 +21,7 @@ const runtime = { repository: repository.full_name, repositoryId: repository.id,
 const run = { id: 10, run_attempt: 2, repository, head_sha: sha, event: "push", path: runtime.workflowPath,
   referenced_workflows: [{ path: `frasermolyneux/actions/${WORKFLOW_PATH}@repository-analysis-codeql/v1.0.0`,
     ref: "refs/tags/repository-analysis-codeql/v1.0.0", sha: definition }] };
-const sdk = { kind: "dotnet", sdk: ["9.0.x", "10.0.x"], globalJson: null,
+const sdk = { kind: "dotnet", sdk: ["10.0.x", "11.0.x"], globalJson: null,
   solution: ".", skipFormat: true, tests: true };
 const contextFor = (languages = profile.languages, privateRepository = false) =>
   selectAnalysis({ ...profile, languages }, { ...repository,
@@ -104,7 +104,7 @@ test("SDK, Framework and C++ compilation must be declared independently of Sonar
   const sdkPlan = makePlan(contextFor(["csharp"]), run, runtime, {}, sdk);
   assert.equal(sdkPlan.context.sonar.status, "not-applicable");
   assert.equal(sdkPlan.matrix.include[0].buildMode, "manual");
-  assert.equal(sdkPlan.matrix.include[0].sdk, "9.0.x\n10.0.x");
+  assert.equal(sdkPlan.matrix.include[0].sdk, "10.0.x\n11.0.x");
   const framework = makePlan(contextFor(["csharp"]), run, runtime, {},
     { ...sdk, kind: "netfx", tests: false, solution: "Source.sln" });
   assert.equal(framework.matrix.include[0].runner, "windows-latest");

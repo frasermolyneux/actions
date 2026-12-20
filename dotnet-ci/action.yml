@@ -5,7 +5,7 @@ inputs:
   dotnet-version:
     description: "The version(s) of .NET to use (comma or newline separated)"
     required: true
-    default: "9.0.x"
+    default: "11.0.x"
   src-folder:
     description: "The folder containing the .NET projects"
     required: true
@@ -92,7 +92,7 @@ runs:
         perform-checkout: 'false'
 
     - name: Setup .NET SDKs
-      uses: frasermolyneux/actions/dotnet-sdk-setup@027d7e31bb32b734090aaed01b36d74f1d658b61 # dotnet-sdk-setup/v1.1.2
+      uses: $/dotnet-sdk-setup
       with:
         dotnet-version: ${{ inputs.dotnet-version }}
 

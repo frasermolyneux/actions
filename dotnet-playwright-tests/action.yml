@@ -12,11 +12,11 @@ inputs:
   dotnet-version:
     description: "The version(s) of .NET to use (only needed when perform-build is true)"
     required: false
-    default: "9.0.x"
+    default: "11.0.x"
   target-framework:
     description: "Target framework moniker for locating the Playwright install script"
     required: false
-    default: "net9.0"
+    default: "net11.0"
   perform-checkout:
     description: "Set to false if the repository has already been checked out"
     required: false
@@ -47,7 +47,7 @@ runs:
 
     - name: Setup .NET SDKs
       if: inputs.perform-build == 'true'
-      uses: frasermolyneux/actions/dotnet-sdk-setup@027d7e31bb32b734090aaed01b36d74f1d658b61 # dotnet-sdk-setup/v1.1.2
+      uses: $/dotnet-sdk-setup
       with:
         dotnet-version: ${{ inputs.dotnet-version }}
 

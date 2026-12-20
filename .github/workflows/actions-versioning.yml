@@ -108,6 +108,8 @@ jobs:
               PATTERN='^(repository-analysis-codeql/|repository-analysis-(context|state|sarif|sonar)/|dotnet-test/coverage-tools\.json$|\.github/workflows/repository-analysis-codeql\.yml$)'
             elif [[ "$ACTION" == "dotnet-test" ]]; then
               PATTERN='^dotnet-test(-report)?/'
+            elif [[ "$ACTION" == "dotnet-ci" || "$ACTION" == "dotnet-func-ci" || "$ACTION" == "dotnet-web-ci" || "$ACTION" == "dotnet-playwright-tests" ]]; then
+              PATTERN="^(${ACTION}|dotnet-sdk-setup)/"
             elif [[ "$ACTION" == "repository-analysis-local" || "$ACTION" == "repository-analysis-sarif" || "$ACTION" == "repository-analysis-state" ]]; then
               PATTERN="^(${ACTION}|repository-analysis-context)/"
             elif [[ "$ACTION" == "terraform-receipt" ]]; then

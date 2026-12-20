@@ -4,7 +4,7 @@ import { plan, validateBuild } from "./build.mjs";
 import { recipeDigest, WORKFLOW_PATH } from "./sonar.mjs";
 
 const dotnet = { version: 1, driver: "dotnet", projectKey: "project", sourceDirectory: "src", coverage: "cobertura" };
-const build = { kind: "dotnet", sdk: ["9.0.x", "10.0.x"], globalJson: "global.json",
+const build = { kind: "dotnet", sdk: ["10.0.x", "11.0.x"], globalJson: "global.json",
   solution: ".", skipFormat: true, tests: true };
 
 function admission(eventName = "push") {

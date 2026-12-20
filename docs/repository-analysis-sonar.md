@@ -104,7 +104,7 @@ SDK build recipe:
 ```json
 {
   "kind": "dotnet",
-  "sdk": ["9.0.x", "10.0.x"],
+  "sdk": ["10.0.x", "11.0.x"],
   "globalJson": "global.json",
   "solution": ".",
   "skipFormat": true,

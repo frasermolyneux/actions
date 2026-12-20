@@ -9,6 +9,27 @@ action's release separately as described in [action versioning](action-versionin
 Replace SDK placeholders with the consumer's version. Each linked action manifest
 is authoritative for inputs, defaults and outputs.
 
+The shared CI and API-test defaults use SDK `11.0.x`; Playwright also defaults
+to `net11.0`. Set `target-framework` to the framework containing the generated
+Playwright script when it differs. For a `net10.0;net11.0` library, install
+both `10.0.x` and `11.0.x` to run tests on both runtimes. SDK setup accepts
+comma- or newline-separated versions. Keep existing action pins and explicit
+versions until each consumer has a verified migration plan.
+
+## Shared action inventory
+
+| Capability | Actions |
+| --- | --- |
+| SDK setup | `dotnet-sdk-setup`, `dotnet-node-setup`, `copilot-setup` |
+| Build and test | `dotnet-ci`, `dotnet-web-ci`, `dotnet-func-ci`, `dotnet-test`, `run-api-integration-tests` |
+| Publish | `dotnet-web-ci`, `dotnet-web-publish`, `publish-nuget-packages` |
+| Browser tests | `dotnet-playwright-tests` |
+
+`codequality.yml` composes the CI actions; the analysis workflows accept
+caller-specified SDKs and build recipes. `dotnet-node-setup` uses the caller's
+`global.json`. This repository has no Dockerfiles or .NET Docker build actions;
+container base-image migrations remain the responsibility of consuming repositories.
+
 ## `dotnet-node-setup`
 
 Sets up the .NET SDK from `global.json`, Node.js from `.node-version`, npm caching, and NuGet package

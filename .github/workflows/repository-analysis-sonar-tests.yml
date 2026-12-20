@@ -31,8 +31,8 @@ jobs:
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
         with:
           dotnet-version: |
-            9.0.x
             10.0.x
+            11.0.x
       - name: Exercise actual pinned installation without publishing fixture source
         uses: $/repository-analysis-sonar
         with:
@@ -46,7 +46,7 @@ jobs:
           mode: build
           profile: '{"version":"repository-analysis-v1","languages":["csharp"],"sonar":true}'
           recipe: '{"version":1,"driver":"dotnet","projectKey":"fixture-not-published","sourceDirectory":"dotnet-test/fixtures","coverage":"cobertura"}'
-          build: '{"kind":"dotnet","sdk":["9.0.x","10.0.x"],"globalJson":null,"solution":".","skipFormat":true,"tests":true}'
+          build: '{"kind":"dotnet","sdk":["10.0.x","11.0.x"],"globalJson":null,"solution":".","skipFormat":true,"tests":true}'
           source-directory: ${{ github.workspace }}/dotnet-test/fixtures
           github-token: ${{ github.token }}
 

@@ -43,7 +43,7 @@ on:
       dotnet-version:
         description: .NET SDK version(s) to install.
         required: false
-        default: 9.0.x
+        default: 11.0.x
         type: string
       skip-format-check:
         description: Skip dotnet format verification in .NET build actions.
@@ -139,7 +139,7 @@ jobs:
 
       - name: Set up .NET for SonarCloud
         if: ${{ inputs.skip-sonar != true && inputs.build-target != 'cmake-ci' }}
-        uses: frasermolyneux/actions/dotnet-sdk-setup@977ddbedf7f5c6e2fae98ff1d6ec6a9c7669d778 # dotnet-sdk-setup/v6.0.0
+        uses: $/dotnet-sdk-setup
         with:
           dotnet-version: ${{ inputs.dotnet-version }}
 
