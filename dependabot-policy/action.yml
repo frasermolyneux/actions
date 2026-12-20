@@ -3,7 +3,7 @@ description: "Evaluates pull request author eligibility for auto-merge"
 
 inputs:
   github-token:
-    description: "GitHub token used by github-script"
+    description: "GitHub token with pull-requests: read permission"
     required: true
   major-update-label:
     description: "Deprecated compatibility input; major updates are no longer labeled by this action"
@@ -18,7 +18,7 @@ outputs:
     description: "true when the pull request author is an approved bot"
     value: ${{ steps.evaluate.outputs.is_eligible_author }}
   auto_merge_allowed:
-    description: "true when the pull request author is an approved bot"
+    description: "true for an approved bot only when no workload configuration changed"
     value: ${{ steps.evaluate.outputs.auto_merge_allowed }}
   policy_reason:
     description: "Human-readable reason describing the policy decision"
@@ -48,8 +48,8 @@ runs:
         github-token: ${{ inputs.github-token }}
         script: |
           const path = require('path');
-          const { evaluateAuthor } = require(path.join(process.env.POLICY_ACTION_PATH, 'policy.cjs'));
-          const decision = evaluateAuthor(context.payload.pull_request?.user);
+          const { evaluatePullRequest } = require(path.join(process.env.POLICY_ACTION_PATH, 'policy.cjs'));
+          const decision = await evaluatePullRequest(github, context.repo, context.payload.pull_request);
           core.info(decision.policy_reason);
           for (const [name, value] of Object.entries(decision)) {
             core.setOutput(name, value);

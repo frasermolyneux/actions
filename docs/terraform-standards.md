@@ -208,12 +208,25 @@ receipt publication**. Inspect the already-completed mutation and its logs first
 
 ## Dependabot
 
-For the current `dependabot-policy`, auto-merge eligibility depends only on the
-pull request author: `dependabot[bot]` or `mx-io-idp-bot[bot]`. Terraform files,
-toolchain and action changes, all update types and missing metadata do not block
-eligibility. The caller must enable GitHub auto-merge without bypassing branch
-protection or required checks. `is_dependabot` continues to identify Dependabot
-only; use `auto_merge_allowed` or `is_eligible_author` to include both bots.
+`dependabot-policy` v3 considers `dependabot[bot]` and `mx-io-idp-bot[bot]`
+eligible authors, but denies auto-merge when the PR changes `workload.json`,
+`workload.yaml` or `workload.yml` at any depth, or configuration files under
+`terraform/workloads/` (JSON, YAML, Terraform or TOML). Renames are checked at
+both paths. It retrieves the complete GitHub PR file list with
+`pull-requests: read`, checks the event head and live base before and after enumeration, and
+fails closed on unavailable, inconsistent or more than 3,000 changed files.
+Other updates by eligible bots retain the existing author-based policy.
+The caller must enable GitHub auto-merge without bypassing branch protection or
+required checks. `is_dependabot` identifies Dependabot only, while
+`is_eligible_author` indicates bot identity and is **not** merge authorization;
+callers must use `auto_merge_allowed`. This is an interim generic auto-merge
+block, not a required check for promotion, quality or Copilot review, and does
+not prevent manual merges, other merge workflows, or already-enabled auto-merge.
+An auto-merge enabled after this check is not re-evaluated if the base changes;
+the block does not guarantee the eventual merge still has the evaluated diff.
+Existing full-SHA-pinned consumers need a reviewed v3 pin and
+`pull-requests: read` in the policy job; inspect and separately disable any
+already-enabled affected auto-merges.
 The legacy metadata outputs return `unknown`, the major-label output returns
 `false`, and the retained `major-update-label` input has no effect. Existing
 callers using an older exact or minor tag retain the old behavior.
