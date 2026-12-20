@@ -16,10 +16,10 @@ test('publish reuses Release builds and preserves framework output layout', () =
     const runner = join(root, 'runner');
     mkdirSync(project, { recursive: true });
     mkdirSync(runner);
-    writeFileSync(join(project, 'Web.csproj'), '<Project Sdk="Microsoft.NET.Sdk.Web"><PropertyGroup><TargetFrameworks>net9.0;net10.0</TargetFrameworks></PropertyGroup><ItemGroup><Content Include=".hidden" CopyToPublishDirectory="Always" /></ItemGroup></Project>');
+    writeFileSync(join(project, 'Web.csproj'), '<Project Sdk="Microsoft.NET.Sdk.Web"><PropertyGroup><TargetFrameworks>net10.0;net11.0</TargetFrameworks></PropertyGroup><ItemGroup><Content Include=".hidden" CopyToPublishDirectory="Always" /></ItemGroup></Project>');
     writeFileSync(join(project, 'Program.cs'), 'System.Console.WriteLine("hello");');
     writeFileSync(join(project, '.hidden'), 'included');
-    const env = { ...process.env, RUNNER_TEMP: runner.replaceAll('\\', '/'), SRC_FOLDER: src.replaceAll('\\', '/'), DOTNET_PROJECT: 'Web', PUBLISH_FRAMEWORKS: 'net9.0,\nnet10.0', DOTNET_NOLOGO: '1' };
+    const env = { ...process.env, RUNNER_TEMP: runner.replaceAll('\\', '/'), SRC_FOLDER: src.replaceAll('\\', '/'), DOTNET_PROJECT: 'Web', PUBLISH_FRAMEWORKS: 'net10.0,\nnet11.0', DOTNET_NOLOGO: '1' };
     delete env.MSYS_NO_PATHCONV;
     delete env.MSYS2_ARG_CONV_EXCL;
     const publish = () => spawnSync('bash', ['-c', script], { env, encoding: 'utf8' });
@@ -27,15 +27,15 @@ test('publish reuses Release builds and preserves framework output layout', () =
     assert.notEqual(result.status, 0, 'unbuilt project must fail rather than build');
     result = spawnSync('dotnet', ['build', join(project, 'Web.csproj'), '--configuration', 'Release', '/p:ContinuousIntegrationBuild=true', '/p:IncludeSymbols=true', '/p:SymbolPackageFormat=snupkg'], { encoding: 'utf8' });
     assert.equal(result.status, 0, result.stdout + result.stderr);
-    const built = readFileSync(join(project, 'bin', 'Release', 'net9.0', 'Web.dll'));
+    const built = readFileSync(join(project, 'bin', 'Release', 'net10.0', 'Web.dll'));
     writeFileSync(join(project, 'Program.cs'), 'this is deliberately not valid C#');
     result = publish();
     assert.equal(result.status, 0, result.stdout + result.stderr);
-    for (const framework of ['net9.0', 'net10.0']) {
+    for (const framework of ['net10.0', 'net11.0']) {
       assert.ok(existsSync(join(runner, 'dotnet-publish', 'Web', framework, 'Web.dll')));
       assert.ok(existsSync(join(runner, 'dotnet-publish', 'Web', framework, '.hidden')));
     }
-    assert.deepEqual(readFileSync(join(runner, 'dotnet-publish', 'Web', 'net9.0', 'Web.dll')), built);
+    assert.deepEqual(readFileSync(join(runner, 'dotnet-publish', 'Web', 'net10.0', 'Web.dll')), built);
     env.PUBLISH_FRAMEWORKS = 'net8.0';
     assert.notEqual(publish().status, 0, 'unbuilt framework must fail');
     env.PUBLISH_FRAMEWORKS = '../escape';
@@ -54,7 +54,7 @@ test('single-framework publish retains the root output layout', () => {
     const runner = join(root, 'runner');
     mkdirSync(project, { recursive: true });
     mkdirSync(runner);
-    writeFileSync(join(project, 'Web.csproj'), '<Project Sdk="Microsoft.NET.Sdk.Web"><PropertyGroup><TargetFramework>net9.0</TargetFramework></PropertyGroup></Project>');
+    writeFileSync(join(project, 'Web.csproj'), '<Project Sdk="Microsoft.NET.Sdk.Web"><PropertyGroup><TargetFramework>net11.0</TargetFramework></PropertyGroup></Project>');
     writeFileSync(join(project, 'Program.cs'), 'System.Console.WriteLine("hello");');
     const result = spawnSync('dotnet', ['build', join(project, 'Web.csproj'), '--configuration', 'Release', '/p:ContinuousIntegrationBuild=true', '/p:IncludeSymbols=true', '/p:SymbolPackageFormat=snupkg'], { encoding: 'utf8' });
     assert.equal(result.status, 0, result.stdout + result.stderr);

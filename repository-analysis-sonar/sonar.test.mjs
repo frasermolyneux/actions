@@ -95,7 +95,7 @@ test("producer revalidation requires approved exact SHA definitions", () => {
 
 test("native CLI completes module loading and surfaces initial failures instead of deadlocking", () => {
   const filename = fileURLToPath(new URL("./sonar.mjs", import.meta.url));
-  const build = { kind: "dotnet", sdk: ["9.0.x", "10.0.x"], globalJson: "global.json",
+  const build = { kind: "dotnet", sdk: ["10.0.x", "11.0.x"], globalJson: "global.json",
     solution: ".", skipFormat: true, tests: true };
   for (const mode of ["prepare", "authorize", "verify"]) {
     for (const [selection, producer, message] of [

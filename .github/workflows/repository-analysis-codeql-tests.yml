@@ -155,7 +155,7 @@ jobs:
             bundle: linux64
             directory: dotnet-test/fixtures
             recipe: '{"version":1,"driver":"dotnet","projectKey":"fixture-not-published","sourceDirectory":"dotnet-test/fixtures","coverage":"cobertura"}'
-            build: '{"kind":"dotnet","sdk":["9.0.x","10.0.x"],"globalJson":null,"solution":".","skipFormat":true,"tests":true}'
+            build: '{"kind":"dotnet","sdk":["10.0.x","11.0.x"],"globalJson":null,"solution":".","skipFormat":true,"tests":true}'
           - family: netfx
             language: csharp
             os: windows-latest
@@ -186,8 +186,8 @@ jobs:
         if: matrix.language == 'csharp'
         with:
           dotnet-version: |
-            9.0.x
             10.0.x
+            11.0.x
       - uses: microsoft/setup-msbuild@30375c66a4eea26614e0d39710365f22f8b0af57
         if: matrix.family == 'netfx'
       - uses: NuGet/setup-nuget@fd55a6f3b34392fa83fde1454582407d8c714123

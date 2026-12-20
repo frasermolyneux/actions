@@ -5,7 +5,7 @@ inputs:
   dotnet-version:
     description: "The version(s) of .NET to use (comma or newline separated)"
     required: true
-    default: "9.0.x"
+    default: "11.0.x"
 
 outputs:
   stable-versions:
@@ -25,7 +25,7 @@ runs:
         DOTNET_VERSIONS: ${{ inputs.dotnet-version }}
       run: |
         $raw = $env:DOTNET_VERSIONS
-        $entries = $raw -split "`r?`n" | ForEach-Object { $_.Trim() } | Where-Object { $_ }
+        $entries = $raw -split '[,\r\n]+' | ForEach-Object { $_.Trim() } | Where-Object { $_ }
         if (-not $entries) {
           throw 'No dotnet versions provided. Specify at least one value in dotnet-version input.'
         }

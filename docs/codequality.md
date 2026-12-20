@@ -9,6 +9,13 @@ The workflow is released as the `codequality` package. Resolve its latest exact
 patch tag to a full commit SHA before substituting `<FULL_RELEASE_SHA>` below.
 The commit-bound first-party dependencies require runner 2.336.0 or later.
 
+The default .NET SDK is `11.0.x`; libraries targeting `net10.0` and
+`net11.0` should explicitly install both `10.0.x` and `11.0.x` so both
+runtimes are available for tests. The SDK list accepts comma or newline
+separation. Existing consumers should keep their reviewed release and explicit
+SDK/TFM settings until their compatibility and migration plans are ready.
+Azure Functions hosting support must be confirmed independently of SDK setup.
+
 ## Inputs and secrets
 
 The [workflow definition](../.github/workflows/codequality.yml) is the source
