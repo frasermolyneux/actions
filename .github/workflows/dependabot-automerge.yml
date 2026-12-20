@@ -11,6 +11,7 @@ jobs:
   auto-merge-policy:
     permissions:
       contents: read
+      pull-requests: read
     runs-on: ubuntu-latest
     if: ${{ github.event.pull_request.draft == false }}
     outputs:
