@@ -56,7 +56,10 @@ test('workload configuration and renames block both approved bots irrespective o
     { filename: 'nested/WORKLOAD.YAML' },
     { filename: 'terraform/workloads/misc/talkwithtiles.json' },
     { filename: 'terraform/workloads/platform/main.tf' },
+    { filename: 'terraform/workloads/team\nprod/main.tf' },
+    { filename: 'terraform/workloads/team/main\u2028prod.yaml' },
     { filename: 'moved.json', status: 'renamed', previous_filename: 'workload.json' },
+    { filename: 'moved.tf', status: 'renamed', previous_filename: 'terraform/workloads/team\rprod/main.tf' },
     { filename: 'workload.yml', status: 'renamed', previous_filename: 'other.yml' }
   ]) {
     for (const user of [bot, { login: 'mx-io-idp-bot', type: 'Bot' }, { login: 'dependabot[bot]' }]) {

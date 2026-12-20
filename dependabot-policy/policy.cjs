@@ -3,7 +3,7 @@
 function isWorkloadConfiguration(path) {
   const normalized = path.toLowerCase();
   return /(^|\/)workload\.(json|ya?ml)$/.test(normalized) ||
-    /(^|\/)terraform\/workloads\/.+\.(json|ya?ml|tf|tfvars|toml)$/.test(normalized);
+    /(^|\/)terraform\/workloads\/[\s\S]+\.(json|ya?ml|tf|tfvars|toml)$/.test(normalized);
 }
 
 function evaluateAuthor(user, files) {
