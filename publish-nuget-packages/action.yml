@@ -67,21 +67,10 @@ runs:
         : "${NUGET_API_KEY:?NuGet OIDC login did not return an API key}"
         cd "$ARTIFACT_OUTPUT_PATH"
 
-        NUGET_LOG=/tmp/nuget-push.log
-        dotnet nuget push "**/*.nupkg" --source 'https://api.nuget.org/v3/index.json' --api-key "$NUGET_API_KEY" --skip-duplicate | tee "$NUGET_LOG"
+        dotnet nuget push "**/*.nupkg" --source 'https://api.nuget.org/v3/index.json' --api-key "$NUGET_API_KEY" --skip-duplicate --no-symbols
 
-        if grep -q "Successfully published" "$NUGET_LOG"; then
-          PUBLISH_SYMBOLS=true
-          echo "nupkg publish succeeded; proceeding to symbols"
+        if find . -type f -name '*.snupkg' -print -quit | grep -q .; then
+          dotnet nuget push "**/*.snupkg" --source 'https://api.nuget.org/v3/index.json' --api-key "$NUGET_API_KEY" --skip-duplicate
         else
-          PUBLISH_SYMBOLS=false
-          echo "nupkg publish skipped (likely duplicates); skipping symbol publish"
-        fi
-
-        if [[ "$PUBLISH_SYMBOLS" == "true" ]]; then
-          if find . -type f -name '*.snupkg' | grep -q .; then
-            dotnet nuget push "**/*.snupkg" --source 'https://api.nuget.org/v3/index.json' --api-key "$NUGET_API_KEY" --skip-duplicate
-          else
-            echo 'No symbol packages detected; skipping symbol publish.'
-          fi
+          echo 'No symbol packages detected; skipping symbol publish.'
         fi

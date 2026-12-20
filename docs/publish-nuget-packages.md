@@ -82,17 +82,20 @@ variable, overriding any inherited value. An empty output fails before invoking
 `dotnet`. Neither the username nor artifact path is interpolated into shell code.
 The quoted key and path remain literal arguments, including shell metacharacters.
 
-Package and symbol behavior is unchanged: push `**/*.nupkg` with
-`--skip-duplicate`; push existing `**/*.snupkg` only when package output includes
-`Successfully published`. All-duplicate packages skip symbols, successful
-packages without symbols skip the symbol push, and package/symbol push failures
-fail the action (`set -euo pipefail` preserves pipeline failures). Login failure
-prevents the push step entirely.
+The action pushes `**/*.nupkg` with `--skip-duplicate --no-symbols`, followed
+by any `**/*.snupkg` with `--skip-duplicate`. Symbols are attempted even when
+all packages already exist, allowing a retry to recover a missing symbol upload.
+This avoids both duplicate automatic symbol pushes and dependence on localized
+CLI success text. Package and symbol push failures fail the action; login failure
+prevents the push step entirely. A successful command can include duplicate
+warnings, so it is not proof that every package was newly uploaded.
 
 The focused contract suite runs with
 `python -m unittest discover -s scripts -p 'test_publish_nuget_packages.py'`.
 It executes the production Bash push script with a fake `dotnet`, without
-requesting OIDC tokens or publishing packages. A real package publish additionally
+requesting OIDC tokens or publishing packages. It also runs the real .NET CLI
+against an isolated local HTTP feed for new and duplicate package/symbol pushes;
+no NuGet.org upload is performed. A real package publish additionally
 depends on the consumer's matching NuGet policy and job identity.
 
 Node 24 runner support is documented in the
