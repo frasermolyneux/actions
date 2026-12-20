@@ -57,6 +57,22 @@ exercises the pinned CodeQL action and bundle. This is integration acceptance fo
 including the actual selected-native reusable for maintained source, not adoption
 of a complete estate profile. Existing SDK/Framework/C++ fixture acceptance remains
 compiler-family evidence, not a foreign production scan.
+The SDK fixture targets both `net10.0` and `net11.0`, but its source archive
+does not identify which framework's compilation produced each archived file.
+It is not proof of .NET 11 semantic extraction or supported CodeQL coverage.
+GitHub's [supported languages and frameworks](https://codeql.github.com/docs/codeql-overview/supported-languages-and-frameworks/)
+currently lists C# through 14 and .NET through 10. Until .NET 11 support is
+documented and independently validated, retain the existing producer and do
+not use this fixture as .NET 11 rollout acceptance.
+
+For compatible multi-target libraries, a separate manually configured CodeQL
+producer can potentially build the `net10.0` target using a supported SDK and
+language version. Verify the complete project graph and actual native processing
+for each consumer; framework-conditional and generated .NET 11 code remains
+outside that evidence. The shared build recipe currently has no target-framework
+selection, so installing only SDK 10 does not select `net10.0` from a
+multi-target project. Do not remove the existing check on that assumption.
+
 Separate Vue JavaScript-only and TypeScript-only fixture jobs require genuine
 CodeQL database archive bytes and distinct capability counts. They also disable
 database/SARIF publication and are fixture acceptance, never full-profile evidence.
