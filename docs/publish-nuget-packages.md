@@ -186,16 +186,25 @@ not a maintained document, workflow or generated artifact.
    version no longer provides fails (NU1202), so it must either move to a supported
    framework or stay on the earlier version line.
 4. **Feed propagation.** After publishing, wait a bounded time for the exact
-   version to appear in the flat-container index, as above, then confirm that the
-   consumer's configured sources (and any package source mapping) resolve it with a
-   fresh `dotnet restore --no-cache`. Index visibility does not prove every
-   consumer's restore can see it yet.
+   version to appear in the flat-container index, as above. Then confirm that the
+   consumer's configured sources (and any package source mapping) resolve it by
+   restoring into an empty packages folder:
+
+   ```bash
+   dotnet restore <PROJECT> --force --no-http-cache --packages "$(mktemp -d)"
+   ```
+
+   Without an empty packages folder, a package already in the global packages
+   folder (from an earlier restore or a local build) satisfies the restore without
+   contacting any feed. A no-op restore proves nothing either. Index visibility does
+   not prove every consumer's restore can see the version yet.
 5. **One verified producer handoff.** Unblock all waiting consumers with a single
    handoff from the producer owner containing: package IDs and exact versions, the
    release tag or SHA, the publishing run and evidence that the publish step ran,
    the feed-index confirmation, a comparison of the downloaded published `.nupkg`
    with the intended build (frameworks and dependency groups), and the result of a
-   representative consumer restore and build per supported framework. Consumers
+   representative consumer restore (into an empty packages folder, as above) and
+   build per supported framework. Consumers
    adopt that exact version once and do not each rediscover or re-verify the
    producer; revise the handoff only if the version changes.
 6. **No blind retries.** Do not rerun a publish or consumer workflow because a
