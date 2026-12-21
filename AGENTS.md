@@ -58,7 +58,9 @@ Documentation-only Copilot configuration changes do not require action integrati
 - [`docs/repository-publication-origin.md`](docs/repository-publication-origin.md) - Trusted
   metadata-only publication admission and bounded originating-repository lineage proofs.
 - [`docs/dotnet-test-reporting.md`](docs/dotnet-test-reporting.md) - .NET test setup/execution, optional native coverage, bounded TRX reporting and isolated PR summary publishing.
-- [`docs/publish-nuget-packages.md`](docs/publish-nuget-packages.md) - NuGet trusted publishing prerequisites and package release verification.
+- [`docs/publish-nuget-packages.md`](docs/publish-nuget-packages.md) - NuGet trusted publishing prerequisites, package release verification and producer/consumer coordination.
+- [`docs/verify-pr-validation.md`](docs/verify-pr-validation.md) - Metadata-only PR Verify source-job verification for an exact head and tested merge.
+- [`docs/terraform-standards.md`](docs/terraform-standards.md) - Terraform action contracts and read-only lifecycle and state-lock triage.
 
 ## Do not
 

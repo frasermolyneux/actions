@@ -1,0 +1,64 @@
+name: Verify PR Validation
+description: Verify from GitHub Actions run and job metadata that the latest PR Verify source attempt for a pull request head and tested merge succeeded in its named validation job, without checking out or executing repository source.
+inputs:
+  required-job:
+    description: Exact source job name to require, build-and-test or bicep-validation.
+    required: true
+  pull-request-number:
+    description: Pull request number from a trusted event payload.
+    required: true
+  head-sha:
+    description: Full pull request head commit SHA from a trusted event payload.
+    required: true
+  merge-sha:
+    description: Full tested pull_request merge commit SHA, normally github.sha; never the head SHA.
+    required: true
+  github-token:
+    description: Job token with actions read access only; never a write or cloud credential.
+    required: true
+  wait-timeout-seconds:
+    description: Bounded wait, from 0 to 3600 seconds, for a missing or in-flight source attempt before failing closed.
+    default: '900'
+outputs:
+  run-id:
+    description: Verified PR Verify source run identity.
+    value: ${{ steps.verify.outputs.run-id }}
+  run-attempt:
+    description: Verified latest source attempt number.
+    value: ${{ steps.verify.outputs.run-attempt }}
+  job-id:
+    description: Verified successful source job identity.
+    value: ${{ steps.verify.outputs.job-id }}
+  workflow-id:
+    description: Producer workflow identity for .github/workflows/pr-verify.yml.
+    value: ${{ steps.verify.outputs.workflow-id }}
+  workflow-path:
+    description: Producer workflow path, always .github/workflows/pr-verify.yml.
+    value: ${{ steps.verify.outputs.workflow-path }}
+  head-sha:
+    description: Verified pull request head SHA.
+    value: ${{ steps.verify.outputs.head-sha }}
+  merge-sha:
+    description: Verified tested merge SHA.
+    value: ${{ steps.verify.outputs.merge-sha }}
+runs:
+  using: composite
+  steps:
+    - name: Set up Node.js
+      uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e
+      with:
+        node-version: '22'
+        package-manager-cache: false
+
+    - name: Verify the latest source validation
+      id: verify
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.github-token }}
+        VERIFY_REQUIRED_JOB: ${{ inputs.required-job }}
+        VERIFY_PULL_REQUEST: ${{ inputs.pull-request-number }}
+        VERIFY_HEAD_SHA: ${{ inputs.head-sha }}
+        VERIFY_MERGE_SHA: ${{ inputs.merge-sha }}
+        VERIFY_WAIT_TIMEOUT: ${{ inputs.wait-timeout-seconds }}
+        VERIFY_SCRIPT: ${{ github.action_path }}/verify.mjs
+      run: node "$VERIFY_SCRIPT"

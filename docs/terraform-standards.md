@@ -206,6 +206,90 @@ Stable helper step names are `Record Terraform execution receipt` and
 publication; **never rerun an apply/import/state-rm/destroy merely to repair
 receipt publication**. Inspect the already-completed mutation and its logs first.
 
+## Lifecycle and state-lock triage
+
+Use this read-only sequence when a Terraform run is blocked, interrupted or shows
+unexpected changes. It uses the existing plan, readonly-plan, state-check and
+receipt evidence; do not create a bespoke drift, unlock or repair workflow. Caller
+job, environment and approval gates are unchanged.
+
+1. **Verify the target first.** Establish the repository, workflow run and attempt,
+   job, `rootDirectory`, environment, workspace, effective `azurerm` backend
+   (`storage_account_name`, container and key, including backend-file settings and
+   overrides), Azure tenant and subscription, and the OIDC identity that ran. Take
+   them from the [execution receipt](#execution-receipt) and job log. A plan from a
+   different context (local identity, platform, `TF_DATA_DIR`, workspace or CLI
+   version) is not evidence about the CI target. The azurerm backend stores a
+   non-default workspace in the blob named `<key>env:<workspace>`.
+2. **Expected recreation is not drift.** A scheduled ephemeral Dev environment is
+   torn down and rebuilt: an empty state reported by `terraform-state-check` and a
+   plan that adds the approved design, including its principals, role assignments
+   and scopes, are normal. Read the real plan, not only the PR comment's counts,
+   and compare it with the owner-approved design for that workload. Anything
+   outside it (a new principal, a broader role or scope, an extra grant, a shared
+   or production resource, an unexpected replacement or a nonzero destroy that is
+   not part of the recreation) is not covered by recreation approval and goes to
+   the owner with the plan evidence. Approval of recreation does not itself approve
+   a new or broader grant. Do not re-escalate the expected recreation workload by
+   workload.
+3. **Classify the blocking writer.** The azurerm backend locks with a lease on the
+   state blob; a lock error reports the lock ID, operation, who and created time.
+   Match those to workflow runs for the same repository, root and backend key
+   (another root, repository, person or schedule can share a key), then read the
+   owning run and the lease without changing either:
+
+   ```bash
+   gh run view <RUN_ID> --repo <OWNER/REPO> --json status,conclusion,attempt,createdAt,updatedAt,jobs
+   az storage blob show --auth-mode login --account-name <ACCOUNT> \
+     --container-name <CONTAINER> --name <STATE_BLOB> --query properties.lease
+   ```
+
+   - **Active:** the matching run is queued or in progress, or the lock is younger
+     than that operation's normal duration. Wait; do not cancel or unlock.
+   - **Uncertain:** no run can be matched, the key is shared, the lock came from a
+     person's CLI session, or run and lease evidence disagree. Treat it as active
+     and identify the owner.
+   - **Definitely stale:** the matched run has a recorded conclusion (including
+     cancelled or failed), the lock's created time falls within that run's
+     operation window, no other run, session or schedule can be writing to the same
+     key, and the lease is still held. Only this class is eligible for recovery.
+
+   Do not bypass locking (`-lock=false`) to obtain a plan while a writer may be
+   active; the result can reflect a half-applied state.
+4. **No reflex cancellation.** Cancelling an apply, import, destroy or state removal
+   can interrupt provider calls and leave both a held lock and partial state. Let a
+   running mutation finish unless the owner decides otherwise, and record what it
+   was doing first. A new push, label or other event on a workflow with
+   `cancel-in-progress` concurrency can cancel a running mutation, so check the
+   lock and run state before triggering another run for the same root.
+5. **Separate partial state from drift.** After an interrupted or failed mutation,
+   state can record only part of the intended change. List from the failed run's log
+   what it created, changed and destroyed and the error that stopped it, then use a
+   fresh normal plan or readonly-plan once the lock is resolved. Remaining
+   differences that match the interrupted change set are partial state and converge
+   through the normal re-plan and apply with the usual approvals. Differences
+   unrelated to that change set, or present with no interrupted writer (manual or
+   external change, provider behaviour), are actual drift: report them with the plan
+   evidence and let the owner decide whether to change configuration or
+   infrastructure. Do not infer drift from a failure, or partial state from a
+   plan, alone.
+6. **Make no automatic state writes.** Triage never runs `force-unlock`, a lease
+   break, `state rm`/`mv`/`push`, `import`, `apply`, `destroy`, a backend blob edit
+   or `-lock=false`, and a timeout, retry or failed run never triggers one.
+   `terraform-state-rm` and `terraform-import` are deliberate owner-directed
+   operations. As the [execution receipt](#execution-receipt) section also says,
+   never rerun a mutation merely to clear a lock or repair receipt publication.
+7. **Hand off exact recovery to the owner.** For a definitely stale writer, send one
+   self-contained request: the target from step 1; the lock ID, operation, who and
+   created time exactly as reported; the owning run URL, attempt, conclusion and
+   timestamps; evidence that no other writer exists and the lease status; what the
+   interrupted operation completed; the exact proposed command and root (for
+   example `terraform force-unlock <LOCK_ID>`), who runs it and with which
+   identity; and how it will be verified. Run it only with the owner's explicit
+   authorisation for that exact lock ID. Afterwards produce a **new** plan with the
+   normal workflow and review it under step 2 or 5; never apply a saved plan made
+   before the interruption.
+
 ## Dependabot
 
 `dependabot-policy` v3 considers `dependabot[bot]` and `mx-io-idp-bot[bot]`

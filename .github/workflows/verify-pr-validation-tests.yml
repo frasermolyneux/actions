@@ -1,0 +1,33 @@
+name: Verify PR Validation Contracts
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'verify-pr-validation/**'
+      - '.github/workflows/verify-pr-validation-tests.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'verify-pr-validation/**'
+      - '.github/workflows/verify-pr-validation-tests.yml'
+  workflow_dispatch:
+permissions: {}
+jobs:
+  contracts:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '22'
+      - name: Exercise run selection, attempts, pagination and fail-closed cases
+        shell: bash
+        run: node --test verify-pr-validation/verify.test.mjs
