@@ -36,7 +36,8 @@ verify-validation:
 ```
 
 Jobs that write (plan against production, apply, deploy) then declare
-`needs: verify-validation` and bind to the same control attempt, as described in
+`needs: verify-validation`. A label-requested production plan also binds to the
+same control attempt, as described in
 [Control attempts and queued jobs](#control-attempts-and-queued-jobs).
 Replace `<FULL_RELEASE_SHA>` with the full commit SHA of
 the exact `verify-pr-validation/vX.Y.Z` release tag, verified as described in
@@ -65,8 +66,8 @@ When failed or specific jobs are re-run, GitHub re-runs their dependants, but jo
 that are not included
 [keep their outputs from the previous attempt](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/re-run-workflows-and-jobs).
 Re-running only a failed label-requested plan would therefore reuse an earlier
-attempt's verification, even if the source evidence has changed since. Callers that
-act on a label bind each such job to verification in the same control attempt:
+attempt's verification. The production-plan caller pattern binds the plan to
+verification in the same control attempt:
 
 ```yaml
 verify-validation:
@@ -108,12 +109,15 @@ run-control:
 - The receipt is the control run's own `github.run_attempt`. The action's
   `run-attempt` output is the attempt of the `PR Verify` **source** run that supplied
   the evidence. They belong to different runs and are never compared.
-- A queued job can start long after verification. Each job that acts on a label (for
-  example a production plan or a Dev apply) first rereads the pull request, using
-  the pull request access that job already has. It fails unless the pull request is
-  still open and non-draft, still carries the required label, and its `head.sha` and
-  `merge_commit_sha` still equal the event head SHA and `github.sha`. Removing the
-  label therefore invalidates queued requests that still need it.
+- The production plan job queues in its concurrency group and can start long after
+  verification. When it enters its slot, it rereads the pull request, using the
+  pull request access that job already has. It fails unless the pull request is still
+  open and non-draft, still carries the plan label, and its `head.sha` and
+  `merge_commit_sha` still equal the event head SHA and `github.sha`. If the label is
+  absent at that point, the plan is blocked. Removing and re-adding the label for
+  the same merge is not tracked separately.
+- The latest source attempt is checked when the verifier runs. That check does not
+  hold atomically through a later queue wait.
 - The verifier job keeps `actions: read` only. Do not add pull request or other
   access to it for these checks.
 
