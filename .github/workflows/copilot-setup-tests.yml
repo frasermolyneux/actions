@@ -1,0 +1,27 @@
+name: Copilot setup contracts
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions: {}
+
+jobs:
+  dotnet-default:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Install the default .NET SDK
+        uses: $/copilot-setup
+        with:
+          setup-dotnet: "true"
+
+      - name: Verify the shared .NET default
+        shell: bash
+        run: |
+          version="$(dotnet --version)"
+          case "$version" in
+            11.*) echo "Default .NET SDK: $version" ;;
+            *) echo "::error::Expected .NET SDK 11.x, got $version"; exit 1 ;;
+          esac
