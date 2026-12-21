@@ -256,14 +256,11 @@ jobs:
             throw 'Downloaded evidence must retain exact workflow/attempt identity and actual test counters.'
           }
 
-      # The immutable historical checkout targets net9.0 as well as net10.0.
-      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
-        with:
-          dotnet-version: 9.0.x
+      # The immutable historical checkout targets net10.0 and net11.0.
       - name: Check out reviewed fixture source independently of the caller
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: 254f9d0e0ac54c1087bceafed52f80965e2a1937
+          ref: 2e47693dc3cf8a5d79b9d2bd699d64ac328a12f5
           path: coverage-source
           persist-credentials: false
 

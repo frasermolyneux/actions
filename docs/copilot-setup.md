@@ -8,8 +8,9 @@ The action:
 
 - expects instructions and other agent configuration to be stored in the consumer repository;
 - defaults `checkout-repo` to `false`;
-- installs no runtime unless its corresponding `setup-*` input is `true`; and
-- requires the matching runtime version input when a runtime is enabled.
+- installs no runtime unless its corresponding `setup-*` input is `true`;
+- defaults .NET SDK setup to `11.0.x`; and
+- requires explicit Node.js and Python versions when those runtimes are enabled.
 
 Copilot cloud agent checks out the repository after setup when setup does not need repository files. Set `checkout-repo: 'true'` only when a later setup step needs files from the repository, such as a lockfile used for deterministic dependency restore.
 
@@ -17,12 +18,14 @@ Copilot cloud agent checks out the repository after setup when setup does not ne
 
 The [action manifest](../copilot-setup/action.yml) defines all inputs and defaults.
 
-Runtime versions are deliberately consumer-owned. The shared action does not select or update versions and does not configure dependency caching because lockfile locations and cache requirements are repository-specific.
+The .NET SDK defaults to `11.0.x`; set `dotnet-version` to override it. Node.js and
+Python versions remain consumer-owned. The shared action does not configure dependency
+caching because lockfile locations and cache requirements are repository-specific.
 
 ## Examples
 
-Replace release and runtime placeholders with the consumer's reviewed release
-and runtime versions.
+Replace the release placeholder with the consumer's reviewed release. Set an
+explicit runtime version only when overriding the default.
 
 ### No custom setup
 
@@ -37,7 +40,6 @@ steps:
     with:
       checkout-repo: 'true'
       setup-dotnet: 'true'
-      dotnet-version: <YOUR_SDK_VERSION>
 
   - name: Restore dependencies
     run: dotnet restore

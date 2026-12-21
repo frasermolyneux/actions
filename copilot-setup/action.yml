@@ -17,7 +17,7 @@ inputs:
   dotnet-version:
     description: "The version(s) of .NET to install when setup-dotnet is true (newline or comma separated)."
     required: false
-    default: ""
+    default: "11.0.x"
   setup-node:
     description: "Install Node.js."
     required: false
