@@ -4,12 +4,14 @@ This repository publishes reusable composite GitHub Actions for .NET and CMake C
 
 Use `.github/copilot-instructions.md` for repository-wide conventions. This file contains only the portable execution details needed by agents that load `AGENTS.md`.
 
+Follow the shared [delivery workflow](https://github.com/frasermolyneux/.github/blob/main/docs/delivery-workflow.md); this repository's instructions take precedence where they are more specific or stricter.
+
 ## Key locations
 
 - `<action-name>/action.yml` - composite action metadata, inputs, outputs, and steps.
 - `<action-name>/version.json` - the action folder's independent Nerdbank.GitVersioning baseline.
 - [`.github/workflows/actions-versioning.yml`](.github/workflows/actions-versioning.yml) - publishes exact and rolling tags for changed action folders.
-- [`docs/action-versioning.md`](docs/action-versioning.md) - tag shapes and release behavior.
+- [`docs/action-versioning.md`](docs/action-versioning.md) - tag shapes, release behavior and pin verification.
 
 ## Validation
 
@@ -27,7 +29,7 @@ Documentation-only Copilot configuration changes do not require action integrati
 
 - Keep every action self-contained in its folder and preserve the existing composite-action input/output contract unless the change intentionally updates it.
 - Keep `fetch-depth: 0` where an action or workflow relies on Nerdbank.GitVersioning or full Git history.
-- Pin third-party actions consistently with the existing manifests; internal actions use folder-scoped release tags.
+- Pin third-party actions to a full commit SHA, consistent with existing manifests. Reference actions from this repository with commit-bound `$/<path>` references or the full commit SHA of an exact `<folder>/vX.Y.Z` tag with that tag as a comment; rolling tags are not pins. See [Verifying a pin](docs/action-versioning.md#verifying-a-pin).
 - Use Azure OIDC or managed identity for Azure authentication. Do not add client secrets, connection strings, tokens, or subscription GUIDs to repository files.
 - Update an action folder's `version.json` for feature or breaking changes. Patch tags are generated from commit history.
 - Add a new action folder to the `ACTIONS` array in `.github/workflows/actions-versioning.yml`.
@@ -56,6 +58,7 @@ Documentation-only Copilot configuration changes do not require action integrati
 - [`docs/repository-publication-origin.md`](docs/repository-publication-origin.md) - Trusted
   metadata-only publication admission and bounded originating-repository lineage proofs.
 - [`docs/dotnet-test-reporting.md`](docs/dotnet-test-reporting.md) - .NET test setup/execution, optional native coverage, bounded TRX reporting and isolated PR summary publishing.
+- [`docs/publish-nuget-packages.md`](docs/publish-nuget-packages.md) - NuGet trusted publishing prerequisites and package release verification.
 
 ## Do not
 

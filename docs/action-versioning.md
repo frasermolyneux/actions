@@ -48,3 +48,30 @@ jobs:
 These tags identify releases; the caller pin is the resolved commit SHA, not a
 rolling tag. For workflow packages, use the same release tag prefix to resolve
 the commit, then pin the reusable workflow path at that SHA.
+
+## Verifying a pin
+
+The tag comment after a pinned SHA is a label, not evidence. It can name the
+wrong folder or a tag that does not exist, and one commit often carries exact
+tags for several folders. Resolve the exact tag for the folder (or workflow
+package) in the `uses:` path and compare the result with the pinned SHA:
+
+```bash
+TAG="dotnet-ci/vX.Y.Z"
+PINNED="<FULL_RELEASE_SHA>"
+REF=$(gh api "repos/frasermolyneux/actions/git/ref/tags/$TAG" --jq '.object.type + " " + .object.sha')
+while [[ "$REF" == tag\ * ]]; do # annotated tag: dereference to its target
+  REF=$(gh api "repos/frasermolyneux/actions/git/tags/${REF#tag }" --jq '.object.type + " " + .object.sha')
+done
+if [[ "$REF" == "commit $PINNED" ]]; then
+  echo "pin matches $TAG"
+else
+  echo "MISMATCH: $TAG -> $REF" >&2
+  false
+fi
+```
+
+The check exits non-zero for a missing tag or a different commit. Fix the pin
+or its comment rather than trusting either. Re-resolve after each prerequisite release instead
+of reusing an earlier result, because a new dependency release does not update
+existing pins.

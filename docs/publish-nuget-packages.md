@@ -33,17 +33,17 @@ jobs:
       id-token: write
     steps:
       - name: Publish packages
-        # Use the released exact patch tag or its dereferenced full commit SHA
-        # for an immutable production pin; v3 is a moving major alias.
-        uses: frasermolyneux/actions/publish-nuget-packages@publish-nuget-packages/v3
+        uses: frasermolyneux/actions/publish-nuget-packages@<FULL_RELEASE_SHA> # publish-nuget-packages/vX.Y.Z
         with:
           nuget-user: your-policy-creator
           artifact-name: nuget-packages
 ```
 
-For production, replace the ref after
-`@` with a released `publish-nuget-packages/v3.0.N` tag or its full commit SHA.
-Never predict a patch suffix: the main-push versioning workflow allocates it.
+Replace `<FULL_RELEASE_SHA>` with the full commit SHA of a released exact
+`publish-nuget-packages/v3.Y.Z` tag, checked as described in
+[Verifying a pin](action-versioning.md#verifying-a-pin); `v3` is a moving major
+alias, not a pin. Never predict a patch suffix: the main-push versioning
+workflow allocates it.
 
 ## Inputs and migration
 
@@ -100,3 +100,55 @@ depends on the consumer's matching NuGet policy and job identity.
 
 Node 24 runner support is documented in the
 [Actions Runner v2.327.1 release](https://github.com/actions/runner/releases/tag/v2.327.1).
+
+## Verifying a release
+
+A successful publishing workflow is not proof that the intended packages reached
+NuGet.org.
+
+**Before publishing**, inspect every `.nupkg` in the artifact and compare it with
+the last published version of the same package ID:
+
+- the package IDs and versions are the intended ones, with none missing or extra;
+- the target-framework asset folders under `lib/` and `ref/`. Removing a target
+  framework that consumers still use is a breaking change for that version line,
+  even when the code is unchanged;
+- the dependency groups in the `.nuspec`, per target framework.
+
+A `.nupkg` is a zip archive:
+
+```bash
+unzip -Z1 My.Package.1.2.3.nupkg | grep -E '^(lib|ref)/' | cut -d/ -f1-2 | sort -u
+unzip -p My.Package.1.2.3.nupkg '*.nuspec'
+```
+
+Also check the caller's actual `with:` values against the inputs and defaults in
+`publish-nuget-packages/action.yml` at the pinned SHA, not on `main`: defaults can
+differ between releases, and GitHub only warns about an unknown input.
+
+**After publishing**:
+
+- Confirm the publish step actually ran. A caller's workflow can succeed while
+  skipping publication, for example when its release job only runs for a tag that
+  was not present, so check the publish job and step rather than the run result.
+- The push uses `--skip-duplicate`, so success may mean the version already
+  existed. Confirm that each exact expected version is in the full v3
+  flat-container index for the lower-cased package ID, allowing a few minutes for
+  indexing. The index lists normalized, lower-cased versions without build
+  metadata (for example, `1.2.0.0` is listed as `1.2.0`):
+
+  ```bash
+  ID=$(printf '%s' "My.Package" | tr '[:upper:]' '[:lower:]')
+  VERSION="1.2.3"
+  curl -fsS "https://api.nuget.org/v3-flatcontainer/$ID/index.json" |
+    jq -e --arg v "$VERSION" 'any(.versions[]; . == $v)'
+  ```
+
+  The check exits non-zero when the version or package ID is absent.
+
+- Inspect the published package, not only the local artifact: download
+  `https://api.nuget.org/v3-flatcontainer/$ID/$VERSION/$ID.$VERSION.nupkg` and
+  repeat the checks above. A skipped duplicate means the feed holds an earlier
+  build of that version.
+- Where practical, restore and build a representative consumer of the new version
+  for each supported target framework.
