@@ -1,0 +1,24 @@
+name: PR Controls
+on:
+  pull_request:
+    types: [opened, synchronize, labeled]
+permissions: {}
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+    steps:
+      - id: validation
+        uses: frasermolyneux/actions/verify-pr-validation@a6cdbe04ab2b076620d8fc157122d651278532e6
+        with:
+          required-job: build-and-test
+          pull-request-number: ${{ github.event.pull_request.number }}
+          head-sha: ${{ github.event.pull_request.head.sha }}
+          merge-sha: ${{ github.sha }}
+          github-token: ${{ github.token }}
+          wait-timeout-seconds: '300'
+      - shell: bash
+        env:
+          OUTPUTS: ${{ toJSON(steps.validation.outputs) }}
+        run: echo "$OUTPUTS"

@@ -1,0 +1,28 @@
+name: PR Verify
+run-name: "PR Verify #${{ github.event.pull_request.number }} ${{ github.event.action }} ${{ github.sha }}"
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, labeled, unlabeled]
+permissions: {}
+jobs:
+  build-and-test:
+    if: github.event.pull_request.draft == false && !contains(fromJSON('["labeled","unlabeled"]'), github.event.action)
+    runs-on: ubuntu-latest
+    steps:
+      - shell: bash
+        env:
+          ACTION: ${{ github.event.action }}
+        run: |
+          echo "sha=$GITHUB_SHA action=$ACTION attempt=$GITHUB_RUN_ATTEMPT"
+          sleep 45
+          if [ "$GITHUB_RUN_ATTEMPT" = "1" ] && [ -f scratch-fail-first-attempt ]; then exit 1; fi
+  expression-named:
+    name: ${{ format('{0}-expression', 'build-and-test') }}
+    if: github.event.action == 'never'
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo unreachable
+  plan-like-failure:
+    runs-on: ubuntu-latest
+    steps:
+      - run: exit 1
