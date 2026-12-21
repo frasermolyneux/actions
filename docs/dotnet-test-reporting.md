@@ -261,4 +261,4 @@ the test never substitutes local evidence for the downloaded archive.
 The coverage smoke uses an independently checked out reviewed revision different from its
 caller definition, proving that actual tested-source provenance is preserved, and asserts that
 all four executions and real native coverage instrumentation survive. That historical
-revision's fixtures target `net9.0` and `net10.0`, so the job also installs SDK `9.0.x` for it.
+revision's fixtures target `net10.0` and `net11.0`; the job uses the same supported SDK pair.
