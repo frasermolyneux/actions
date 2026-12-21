@@ -74,6 +74,14 @@ Without `run-name`, GitHub shows the pull request title, which is untrusted text
 and is never accepted. `pull_requests` on a run is not used: it is empty for runs of
 open same-repository pull requests in this estate.
 
+Once `run-name` is set, GitHub reports it as both the run's `display_title` and its
+`name` (the run list and the attempt endpoint agree), while the workflow itself
+still resolves as `PR Verify`. The canonical name is therefore enforced on the
+workflow at preflight; each run is matched by workflow ID, path and the strict
+`display_title`, and its `name` is accepted either as `PR Verify` or as the run name
+itself. A run that matches the title format but belongs to another workflow ID or
+path is still ignored.
+
 - **Source runs** are the activities `opened`, `synchronize`, `reopened` and
   `ready_for_review`. `labeled`, `unlabeled` and any other activity are control
   runs: they may keep running the existing label-driven plan, apply and deploy
@@ -94,7 +102,7 @@ open same-repository pull requests in this estate.
    `PR Verify` and state `active`.
 2. List its `pull_request` runs for exactly the head SHA (paginated, bounded) and
    keep only runs whose workflow identity and path, repository, head repository
-   (no forks), head SHA, strict run name, pull request number and source activity
+   (no forks), head SHA, strict `display_title`, pull request number and source activity
    all match. Everything else is ignored and counted in the failure message.
 3. The latest source run by run number decides. Its merge SHA must equal
    `merge-sha`. There is **no** search for another passing run, no fallback to an

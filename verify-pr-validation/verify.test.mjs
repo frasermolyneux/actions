@@ -19,12 +19,13 @@ const SCRIPT = fileURLToPath(new URL("./verify.mjs", import.meta.url));
 
 function run(overrides = {}) {
   const value = { id: 1000, number: 10, attempt: 1, action: "synchronize", merge: MERGE, head: HEAD,
-    status: "completed", event: "pull_request", path: WORKFLOW_PATH, name: "PR Verify", workflowId: WORKFLOW,
+    status: "completed", event: "pull_request", path: WORKFLOW_PATH, workflowId: WORKFLOW,
     repoId: REPO_ID, headRepoId: REPO_ID, ...overrides };
+  const title = value.title ?? `PR Verify #${PR} ${value.action} ${value.merge}`;
   return {
     id: value.id, run_number: value.number, run_attempt: value.attempt, status: value.status, conclusion: "success",
-    event: value.event, path: value.path, name: value.name, workflow_id: value.workflowId, head_sha: value.head,
-    display_title: value.title ?? `PR Verify #${PR} ${value.action} ${value.merge}`,
+    event: value.event, path: value.path, name: value.name ?? title, workflow_id: value.workflowId, head_sha: value.head,
+    display_title: title,
     repository: { id: value.repoId },
     head_repository: value.headRepoId === null ? null : { id: value.headRepoId },
     pull_requests: [],
@@ -131,6 +132,56 @@ test("bicep-validation is accepted as the other required job", async () => {
   const state = server({ jobs: { "1000/1": [job(1000, 1, { name: "bicep-validation" })] } });
   assert.equal((await harness(state, { requiredJob: "bicep-validation" }).verify()).jobId, 10001);
   await rejects(harness(state).verify(), /required job build-and-test is missing/);
+});
+
+test("the real run-name representation, where name equals display_title, and the canonical name both qualify", async () => {
+  for (const name of [undefined, "PR Verify"]) {
+    const state = server({ runs: [run({ name })], attempts: { "1000/1": run({ name: name === undefined ? "PR Verify" : undefined }) } });
+    assert.equal((await harness(state).verify()).runId, 1000, String(name));
+  }
+  const state = server({ runs: [
+    run({ id: 1, number: 1, name: "" }),
+    run({ id: 2, number: 2, name: "PR Controls" }),
+    run({ id: 3, number: 3, name: `PR Verify #${PR} opened ${OTHER_MERGE}` }),
+  ] });
+  await rejects(harness(state).verify(), /Ignored runs: 3 other workflow/);
+});
+
+test("recorded real run, attempt and job payloads verify and skipped expression-named jobs do not count", async () => {
+  const real = { repository: "frasermolyneux/actions", repositoryId: 581175524, workflowId: 463057760, runId: 50904777855,
+    number: 101, head: "2fd47b20775f52a77503d0648e3140be857e6a17", merge: "1018d92f7d3c8d618b8f3b6ff769d0723f541996" };
+  const title = `PR Verify #${real.number} opened ${real.merge}`;
+  const recordedRun = { id: real.runId, name: title, display_title: title, path: WORKFLOW_PATH, event: "pull_request",
+    status: "completed", conclusion: "failure", run_number: 1, run_attempt: 1, workflow_id: real.workflowId,
+    head_sha: real.head, repository: { id: real.repositoryId }, head_repository: { id: real.repositoryId }, pull_requests: [] };
+  const recordedJobs = [
+    { id: 157134041341, name: "plan-like-failure", status: "completed", conclusion: "failure" },
+    { id: 157134042041, name: "build-and-test", status: "completed", conclusion: "success" },
+    { id: 157134043660, name: "${{ 'build-and-test' }}-expression", status: "completed", conclusion: "skipped" },
+  ].map(item => ({ ...item, run_id: real.runId, run_attempt: 1, head_sha: real.head, workflow_name: title }));
+  const recorded = jobs => async href => {
+    const url = new URL(href);
+    const prefix = `/repos/${real.repository}/actions`;
+    const body = {
+      [`${prefix}/workflows/pr-verify.yml`]: { id: real.workflowId, name: "PR Verify", path: WORKFLOW_PATH, state: "active" },
+      [`${prefix}/workflows/${real.workflowId}/runs`]: { total_count: 1, workflow_runs: [recordedRun] },
+      [`${prefix}/runs/${real.runId}/attempts/1`]: recordedRun,
+      [`${prefix}/runs/${real.runId}/attempts/1/jobs`]: { total_count: jobs.length, jobs },
+    }[url.pathname];
+    if (url.pathname.endsWith("/runs")) {
+      assert.equal(url.search, `?event=pull_request&head_sha=${real.head}&exclude_pull_requests=true&per_page=100&page=1`);
+    }
+    return new Response(JSON.stringify(body ?? {}), { status: body ? 200 : 404 });
+  };
+  const config = { repository: real.repository, repositoryId: real.repositoryId, requiredJob: "build-and-test",
+    number: real.number, head: real.head, merge: real.merge, token: TOKEN, waitSeconds: 0 };
+  const attempt = jobs => verify({ api: new GitHub(TOKEN, real.repository, { request: recorded(jobs) }), config });
+  assert.deepEqual(await attempt(recordedJobs), { runId: real.runId, runAttempt: 1, jobId: 157134042041,
+    workflowId: real.workflowId, workflowPath: WORKFLOW_PATH, headSha: real.head, mergeSha: real.merge });
+  await rejects(attempt(recordedJobs.filter(item => item.name !== "build-and-test")),
+    /required job build-and-test is missing from the completed attempt/);
+  await rejects(verify({ api: new GitHub(TOKEN, real.repository, { request: recorded(recordedJobs) }),
+    config: { ...config, merge: "d".repeat(40) } }), /validated merge 1018d92f7d3c8d618b8f3b6ff769d0723f541996/);
 });
 
 test("only the latest attempt counts, with no fallback to an older attempt receipt", async () => {

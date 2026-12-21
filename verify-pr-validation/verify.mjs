@@ -197,7 +197,9 @@ function runFacts(run, label) {
 // Returns the ignore reason, or the parsed run-name when the run is a source candidate.
 function classify(facts, context) {
   if (facts.event !== "pull_request") return { reason: "other event" };
-  if (facts.path !== WORKFLOW_PATH || facts.name !== WORKFLOW_NAME || facts.workflowId !== context.workflowId) {
+  // GitHub reports the run-name as both name and display_title when run-name is set.
+  const named = facts.name === WORKFLOW_NAME || (facts.name !== "" && facts.name === facts.title);
+  if (facts.path !== WORKFLOW_PATH || !named || facts.workflowId !== context.workflowId) {
     return { reason: "other workflow" };
   }
   if (facts.repositoryId !== context.repositoryId || facts.headRepositoryId !== context.repositoryId) {
