@@ -4,8 +4,9 @@ These composites support repositories that run `dotnet test` suites (optionally 
 front end) and want consistent TRX reporting without duplicating the parsing/annotation logic in every
 consumer repo.
 
-Examples use `<FULL_RELEASE_SHA>` for a reviewed action release; resolve each
-action's release separately as described in [action versioning](action-versioning.md).
+Examples use `<FULL_RELEASE_SHA>` for a reviewed action release; resolve and
+verify each action's release separately as described in
+[Verifying a pin](action-versioning.md#verifying-a-pin).
 Replace SDK placeholders with the consumer's version. Each linked action manifest
 is authoritative for inputs, defaults and outputs.
 

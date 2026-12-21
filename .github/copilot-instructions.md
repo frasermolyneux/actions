@@ -7,7 +7,7 @@ This repository is a catalog of reusable composite GitHub Actions for .NET and C
 - Each published action is stored in a top-level folder containing `action.yml` and `version.json`.
 - Reusable and repository workflows are under `.github/workflows/`.
 - Repository documentation is under `docs/`.
-- Action folders are named for the capability they provide and are invoked with folder-scoped tags such as `dotnet-ci/v2`.
+- Action folders are named for the capability they provide. Releases are identified by folder-scoped tags such as `dotnet-ci/vX.Y.Z`; consumers pin the full commit SHA of an exact patch tag with that tag as a comment.
 
 ## Validation
 
@@ -25,7 +25,8 @@ For action implementation changes, also exercise the affected commands or a repr
 
 - Preserve the existing `inputs`, `outputs`, and step behavior unless a contract change is intentional.
 - Keep explicit `shell` values on `run` steps and follow the surrounding Bash or PowerShell style.
-- Keep third-party action references pinned consistently with existing manifests. Use folder-scoped release tags for actions from this repository.
+- Pin third-party actions to a full commit SHA, consistent with existing manifests.
+- Reference another action or reusable workflow from this repository either with a commit-bound `$/<path>` reference, which runs it at the caller's commit (a released caller's release detector and version filters must cover it), or with the full commit SHA of its exact `<folder>/vX.Y.Z` tag and that tag as a comment. Rolling `vX` and `vX.Y` tags identify releases; they are not pins. Verify SHA pins as described in [Verifying a pin](../docs/action-versioning.md#verifying-a-pin).
 - Keep `fetch-depth: 0` when Nerdbank.GitVersioning or full repository history is required.
 - Do not hard-code secrets, tokens, connection strings, or subscription GUIDs. Azure automation uses OIDC or managed identity.
 
@@ -38,12 +39,12 @@ When adding an action, include both required files and add its folder name to th
 `repository-analysis` is an explicit reusable-workflow package with an internal evidence composite.
 Its version filters, release detector and definition digest must all cover its
 workflow and executable context/local/native-verifier dependency closure. Keep
-that package after its dependencies in release order; callers use an exact patch
-tag. See `docs/repository-analysis-workflows.md` for its partial-backend scope.
+that package after its dependencies in release order; callers pin the full
+commit SHA of an exact patch tag. See `docs/repository-analysis-workflows.md` for its partial-backend scope.
 Its implementation composition uses native `$/` references, binding sibling
 actions to the reviewed workflow/action commit without executing a dynamically
 selected workspace checkout. Local/state/native-verifier releases include their
-commit-bound context dependency; external callers retain folder-scoped tags.
+commit-bound context dependency; external callers pin folder-scoped releases by SHA.
 
 `repository-analysis-sonar` likewise owns its reusable workflow and executable
 context/test/reporting closure. Align its definition digest, version filters and
@@ -51,7 +52,7 @@ release detector; publish it after those dependencies. Native begin/end must ret
 prepared public/project/source/producer admission. Collected PR coverage is not
 server import, and this partial Sonar package is not estate rollout acceptance.
 
-See [`docs/action-versioning.md`](../docs/action-versioning.md) for tag behavior and [`docs/nerdbank-gitversioning.md`](../docs/nerdbank-gitversioning.md) for .NET checkout requirements.
+See [`docs/action-versioning.md`](../docs/action-versioning.md) for tag behavior and pin verification, [`docs/publish-nuget-packages.md`](../docs/publish-nuget-packages.md) for package release verification, and [`docs/nerdbank-gitversioning.md`](../docs/nerdbank-gitversioning.md) for .NET checkout requirements.
 
 `repository-analysis-codeql` owns the selected-native reusable and its context,
 state, source, compiler and processing-verifier closure. Its version filters,
