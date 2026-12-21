@@ -34,6 +34,7 @@
   publication admission and verified downstream workflow lineage before App merge cutover.
 - [docs/copilot-setup.md](docs/copilot-setup.md) - Repository-native Copilot setup v2 guidance for projects that need custom runtime installation or dependency restore.
 - [docs/dotnet-test-reporting.md](docs/dotnet-test-reporting.md) - Shared .NET test execution, optional pinned native coverage, multi-project TRX reporting, test-environment setup and owned PR result summaries.
+- [docs/verify-pr-validation.md](docs/verify-pr-validation.md) - Metadata-only verification of the latest PR Verify source job for an exact head and tested merge, with `actions: read` only.
 - [docs/nerdbank-gitversioning.md](docs/nerdbank-gitversioning.md) - How composites satisfy Nerdbank.GitVersioning requirements.
 
 ## Overview
