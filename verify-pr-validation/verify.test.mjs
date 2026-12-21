@@ -65,6 +65,9 @@ function server(options = {}) {
     assert.equal(init.headers.Authorization, `Bearer ${TOKEN}`);
     const fault = state.faults.shift();
     if (fault?.throw) throw fault.throw;
+    if (fault?.bodyError) {
+      return new Response(new ReadableStream({ pull(controller) { controller.error(fault.bodyError); } }), { status: 200 });
+    }
     if (fault) return new Response(fault.body ?? "{}", { status: fault.status });
     const route = url.pathname.slice(`/repos/${REPO}`.length);
     let match;
@@ -134,17 +137,22 @@ test("bicep-validation is accepted as the other required job", async () => {
   await rejects(harness(state).verify(), /required job build-and-test is missing/);
 });
 
-test("the real run-name representation, where name equals display_title, and the canonical name both qualify", async () => {
-  for (const name of [undefined, "PR Verify"]) {
-    const state = server({ runs: [run({ name })], attempts: { "1000/1": run({ name: name === undefined ? "PR Verify" : undefined }) } });
-    assert.equal((await harness(state).verify()).runId, 1000, String(name));
-  }
+test("only the real run-name representation, where name equals display_title, qualifies", async () => {
+  assert.equal((await harness(server()).verify()).runId, 1000);
   const state = server({ runs: [
     run({ id: 1, number: 1, name: "" }),
     run({ id: 2, number: 2, name: "PR Controls" }),
     run({ id: 3, number: 3, name: `PR Verify #${PR} opened ${OTHER_MERGE}` }),
   ] });
-  await rejects(harness(state).verify(), /Ignored runs: 3 other workflow/);
+  await rejects(harness(state).verify(), /Ignored runs: 3 run-name not applied/);
+});
+
+test("a pull request title shaped like a run-name is never accepted when the producer omits run-name", async () => {
+  const spoofed = run({ name: "PR Verify" });
+  await rejects(harness(server({ runs: [spoofed] })).verify(), /no source PR Verify run .* Ignored runs: 1 run-name not applied/);
+  const older = run({ id: 900, number: 9, merge: OTHER_MERGE });
+  const legitimate = server({ runs: [older, run({ name: "PR Verify" })] });
+  await rejects(harness(legitimate).verify(), /the latest source run 900 .* validated merge/);
 });
 
 test("recorded real run, attempt and job payloads verify and skipped expression-named jobs do not count", async () => {
@@ -262,9 +270,11 @@ test("runs from other workflows, events, repositories, pull requests and heads a
     run({ id: 7, number: 7, repoId: 1 }),
     run({ id: 8, number: 8, title: `PR Verify #13 opened ${MERGE}` }),
     run({ id: 9, number: 9, head: "d".repeat(40) }),
-    run({ id: 10, number: 10, title: "Fix the thing (the default pull request title)" }),
+    run({ id: 10, number: 10, name: "PR Verify", title: "Fix the thing (the default pull request title)" }),
+    run({ id: 11, number: 11, title: "A run-name that is not the contract" }),
   ] });
-  await rejects(harness(state).verify(), /Ignored runs: .*3 other workflow.*1 other event.*3 foreign repository/);
+  await rejects(harness(state).verify(),
+    /Ignored runs: 2 other workflow, 2 run-name not applied, 1 other event, 3 foreign repository, .*1 other pull request.*1 unrecognized run-name/);
   assert.ok(state.calls.every(call => !call.includes("/jobs")));
 });
 
@@ -443,6 +453,15 @@ test("API failures are actionable, bounded, retried only when transient and neve
   const network = server({ faults: [{ throw: new TypeError("redirect") }, { throw: new TypeError("redirect") },
     { throw: new TypeError("redirect") }] });
   await rejects(harness(network).verify(), /GitHub request failed \(TypeError\)/);
+
+  const reset = server({ faults: [{ bodyError: new TypeError("terminated") }, { bodyError: new TypeError("terminated") }] });
+  const resetAttempt = harness(reset);
+  assert.equal((await resetAttempt.verify()).runId, 1000);
+  assert.deepEqual(resetAttempt.clock.sleeps, [1000, 2000]);
+  const brokenBody = { bodyError: new TypeError("terminated") };
+  const exhausted = server({ faults: [brokenBody, brokenBody, brokenBody] });
+  await rejects(harness(exhausted).verify(), /response body could not be read \(TypeError\)/);
+  assert.equal(exhausted.calls.length, 3);
 
   await rejects(harness(server({ faults: [{ status: 200, body: "not json" }] })).verify(), /invalid JSON/);
   await rejects(harness(server({ faults: [{ status: 200, body: "[]" }] })).verify(), /Producer workflow metadata is not an object/);

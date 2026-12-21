@@ -125,7 +125,16 @@ export class GitHub {
         continue;
       }
       if (!response.ok) fail(describeStatus(response.status, pathname));
-      const text = await response.text();
+      let text;
+      try {
+        text = await response.text();
+      } catch (error) {
+        if (attempt < 3) {
+          await this.sleep(1000 * attempt);
+          continue;
+        }
+        fail(`GitHub response body could not be read (${error?.name ?? "network error"})`);
+      }
       if (Buffer.byteLength(text) > MAX_BYTES) fail("GitHub metadata exceeds the read bound");
       try {
         return JSON.parse(text);
@@ -197,11 +206,10 @@ function runFacts(run, label) {
 // Returns the ignore reason, or the parsed run-name when the run is a source candidate.
 function classify(facts, context) {
   if (facts.event !== "pull_request") return { reason: "other event" };
-  // GitHub reports the run-name as both name and display_title when run-name is set.
-  const named = facts.name === WORKFLOW_NAME || (facts.name !== "" && facts.name === facts.title);
-  if (facts.path !== WORKFLOW_PATH || !named || facts.workflowId !== context.workflowId) {
-    return { reason: "other workflow" };
-  }
+  if (facts.path !== WORKFLOW_PATH || facts.workflowId !== context.workflowId) return { reason: "other workflow" };
+  // GitHub reports a run-name as both name and display_title. Without run-name, name is the workflow
+  // name and display_title is the pull request title, which is untrusted text and is never parsed.
+  if (facts.name === "" || facts.name !== facts.title) return { reason: "run-name not applied" };
   if (facts.repositoryId !== context.repositoryId || facts.headRepositoryId !== context.repositoryId) {
     return { reason: "foreign repository" };
   }

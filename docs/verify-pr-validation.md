@@ -70,17 +70,31 @@ run-name: "PR Verify #${{ github.event.pull_request.number }} ${{ github.event.a
 
 The run name contains only the pull request number, the event activity and
 `github.sha`, which for `pull_request` is the merge commit GitHub actually tested.
-Without `run-name`, GitHub shows the pull request title, which is untrusted text
-and is never accepted. `pull_requests` on a run is not used: it is empty for runs of
-open same-repository pull requests in this estate.
+`pull_requests` on a run is not used: it is empty for runs of open same-repository
+pull requests in this estate.
 
-Once `run-name` is set, GitHub reports it as both the run's `display_title` and its
-`name` (the run list and the attempt endpoint agree), while the workflow itself
-still resolves as `PR Verify`. The canonical name is therefore enforced on the
-workflow at preflight; each run is matched by workflow ID, path and the strict
-`display_title`, and its `name` is accepted either as `PR Verify` or as the run name
-itself. A run that matches the title format but belongs to another workflow ID or
-path is still ignored.
+GitHub's run metadata shows when `run-name` was applied. With `run-name`, the run's
+`name` and `display_title` are both the run name (the run list and the attempt
+endpoint agree, as recorded from a real run), while the workflow itself still
+resolves as `PR Verify`. Without it, `name` is the workflow name and `display_title`
+is the pull request title, which is untrusted text. The canonical workflow name is
+enforced on the workflow at preflight; each run must then match the workflow ID and
+path, have `name` equal to `display_title`, and have a `display_title` in the strict
+run-name format. A run whose `name` differs from its `display_title` is ignored as
+`run-name not applied` and its title is never parsed, so a pull request title shaped
+like a run name cannot supply an activity or merge SHA. A producer that forgets
+`run-name` therefore fails closed with that reason instead of being trusted.
+
+### Trust model
+
+The verifier proves what GitHub recorded for the run; it does not authenticate the
+workflow definition that produced it. A `pull_request` run executes the workflow
+file from the tested merge commit, so a pull request that edits `pr-verify.yml`
+controls its own job names, steps and run name. Treat the producer file as
+protected: require review of `.github/workflows/**` changes (for example with
+`CODEOWNERS` and required review in branch protection or rulesets) and do not let a
+pull request that changes the producer be its own independent evidence for write
+jobs. This action adds no new authentication and does not change that boundary.
 
 - **Source runs** are the activities `opened`, `synchronize`, `reopened` and
   `ready_for_review`. `labeled`, `unlabeled` and any other activity are control
@@ -101,8 +115,9 @@ path is still ignored.
 1. Resolve the workflow at `.github/workflows/pr-verify.yml` and require the name
    `PR Verify` and state `active`.
 2. List its `pull_request` runs for exactly the head SHA (paginated, bounded) and
-   keep only runs whose workflow identity and path, repository, head repository
-   (no forks), head SHA, strict `display_title`, pull request number and source activity
+   keep only runs whose workflow identity and path, applied run name (`name` equal to
+   `display_title`), repository, head repository (no forks), head SHA, strict
+   run-name format, pull request number and source activity
    all match. Everything else is ignored and counted in the failure message.
 3. The latest source run by run number decides. Its merge SHA must equal
    `merge-sha`. There is **no** search for another passing run, no fallback to an
@@ -126,7 +141,8 @@ Draft status is not read from the API, because `actions: read` cannot read pull
 requests. It is enforced by the draft guard on the source job: a source job that was
 skipped for a draft never satisfies the contract.
 
-Transient `5xx` responses and network errors are retried up to three times;
+Transient `5xx` responses, network errors and response-body read failures are
+retried up to three times;
 `401`/`403` fail with the `actions: read` permission hint. Do not rerun a workflow
 blindly: read the failure reason, then fix the producer, rerun the source
 `PR Verify` run (a new attempt becomes the latest), or let the wait finish.
