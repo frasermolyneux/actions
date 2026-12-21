@@ -36,7 +36,9 @@ verify-validation:
 ```
 
 Jobs that write (plan against production, apply, deploy) then declare
-`needs: verify-validation`. Replace `<FULL_RELEASE_SHA>` with the full commit SHA of
+`needs: verify-validation` and bind to the same control attempt, as described in
+[Control attempts and queued jobs](#control-attempts-and-queued-jobs).
+Replace `<FULL_RELEASE_SHA>` with the full commit SHA of
 the exact `verify-pr-validation/vX.Y.Z` release tag, verified as described in
 [Verifying a pin](action-versioning.md#verifying-a-pin); never pin a rolling
 alias or predict a patch suffix.
@@ -55,6 +57,65 @@ Outputs, all validated before they are written: `run-id`, `run-attempt`,
 `head-sha` and `merge-sha`. Treat the pass as bound to those values; a later
 head or merge needs a new verification. Inputs are passed through the
 environment, never interpolated into shell code.
+
+### Control attempts and queued jobs
+
+A bare `needs: verify-validation` does not cover a later attempt of the control run.
+When failed or specific jobs are re-run, GitHub re-runs their dependants, but jobs
+that are not included
+[keep their outputs from the previous attempt](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/re-run-workflows-and-jobs).
+Re-running only a failed label-requested plan would therefore reuse an earlier
+attempt's verification, even if the source evidence has changed since. Callers that
+act on a label bind each such job to verification in the same control attempt:
+
+```yaml
+verify-validation:
+  # ...as above, plus:
+  outputs:
+    verified-attempt: ${{ steps.receipt.outputs.attempt }}
+  steps:
+    - id: validation
+      uses: frasermolyneux/actions/verify-pr-validation@<FULL_RELEASE_SHA> # verify-pr-validation/vX.Y.Z
+      # with: ...as above
+    - id: receipt
+      shell: bash
+      run: echo "attempt=$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
+
+run-control:
+  needs: verify-validation
+  uses: ./.github/workflows/pr-verify.yml
+  with:
+    verified-attempt: ${{ needs.verify-validation.outputs.verified-attempt }}
+```
+
+- The receipt step runs only after the action passes, so the receipt exists only
+  for a control attempt that verified successfully. The called workflow declares a
+  `workflow_call` string input `verified-attempt`.
+- The label-requested plan rejects a missing or older receipt as its first step,
+  before any credential or Terraform step:
+
+  ```yaml
+  - name: Reject a label retry without current verification
+    if: github.event.action == 'labeled' && inputs.verified-attempt != github.run_attempt
+    shell: bash
+    run: |
+      echo "::error::Re-run all control jobs to verify source validation again before planning."
+      exit 1
+  ```
+
+- To retry a label-requested plan, re-run **all** jobs of the control run, not only
+  the failed ones, so the verifier runs again in that attempt.
+- The receipt is the control run's own `github.run_attempt`. The action's
+  `run-attempt` output is the attempt of the `PR Verify` **source** run that supplied
+  the evidence. They belong to different runs and are never compared.
+- A queued job can start long after verification. Each job that acts on a label (for
+  example a production plan or a Dev apply) first rereads the pull request, using
+  the pull request access that job already has. It fails unless the pull request is
+  still open and non-draft, still carries the required label, and its `head.sha` and
+  `merge_commit_sha` still equal the event head SHA and `github.sha`. Removing the
+  label therefore invalidates queued requests that still need it.
+- The verifier job keeps `actions: read` only. Do not add pull request or other
+  access to it for these checks.
 
 ## Producer contract
 
