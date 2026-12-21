@@ -122,23 +122,33 @@ unzip -Z1 My.Package.1.2.3.nupkg | grep -E '^(lib|ref)/' | cut -d/ -f1-2 | sort 
 unzip -p My.Package.1.2.3.nupkg '*.nuspec'
 ```
 
+Also check the caller's actual `with:` values against the inputs and defaults in
+`publish-nuget-packages/action.yml` at the pinned SHA, not on `main`: defaults can
+differ between releases, and GitHub only warns about an unknown input.
+
 **After publishing**:
 
 - Confirm the publish step actually ran. A caller's workflow can succeed while
   skipping publication, for example when its release job only runs for a tag that
   was not present, so check the publish job and step rather than the run result.
 - The push uses `--skip-duplicate`, so success may mean the version already
-  existed. Confirm each expected version in the v3 flat-container index for the
-  lower-cased package ID, allowing a few minutes for indexing:
+  existed. Confirm that each exact expected version is in the full v3
+  flat-container index for the lower-cased package ID, allowing a few minutes for
+  indexing. The index lists normalized, lower-cased versions without build
+  metadata (for example, `1.2.0.0` is listed as `1.2.0`):
 
   ```bash
   ID=$(printf '%s' "My.Package" | tr '[:upper:]' '[:lower:]')
-  curl -fsS "https://api.nuget.org/v3-flatcontainer/$ID/index.json" | jq -r '.versions[-3:][]'
+  VERSION="1.2.3"
+  curl -fsS "https://api.nuget.org/v3-flatcontainer/$ID/index.json" |
+    jq -e --arg v "$VERSION" 'any(.versions[]; . == $v)'
   ```
 
+  The check exits non-zero when the version or package ID is absent.
+
 - Inspect the published package, not only the local artifact: download
-  `https://api.nuget.org/v3-flatcontainer/$ID/$VERSION/$ID.$VERSION.nupkg` (lower-cased,
-  normalized version) and repeat the checks above. A skipped duplicate means the
-  feed holds an earlier build of that version.
-- Where practical, restore and build a representative consumer against the new
-  version.
+  `https://api.nuget.org/v3-flatcontainer/$ID/$VERSION/$ID.$VERSION.nupkg` and
+  repeat the checks above. A skipped duplicate means the feed holds an earlier
+  build of that version.
+- Where practical, restore and build a representative consumer of the new version
+  for each supported target framework.

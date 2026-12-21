@@ -57,16 +57,21 @@ tags for several folders. Resolve the exact tag for the folder (or workflow
 package) in the `uses:` path and compare the result with the pinned SHA:
 
 ```bash
-TAG=dotnet-ci/vX.Y.Z
-PINNED=<FULL_RELEASE_SHA>
+TAG="dotnet-ci/vX.Y.Z"
+PINNED="<FULL_RELEASE_SHA>"
 REF=$(gh api "repos/frasermolyneux/actions/git/ref/tags/$TAG" --jq '.object.type + " " + .object.sha')
 while [[ "$REF" == tag\ * ]]; do # annotated tag: dereference to its target
   REF=$(gh api "repos/frasermolyneux/actions/git/tags/${REF#tag }" --jq '.object.type + " " + .object.sha')
 done
-[[ "$REF" == "commit $PINNED" ]] && echo "pin matches $TAG" || echo "MISMATCH: $TAG -> $REF"
+if [[ "$REF" == "commit $PINNED" ]]; then
+  echo "pin matches $TAG"
+else
+  echo "MISMATCH: $TAG -> $REF" >&2
+  false
+fi
 ```
 
-A missing tag or a different commit is a mismatch; fix the pin or its comment
-rather than trusting either. Re-resolve after each prerequisite release instead
+The check exits non-zero for a missing tag or a different commit. Fix the pin
+or its comment rather than trusting either. Re-resolve after each prerequisite release instead
 of reusing an earlier result, because a new dependency release does not update
 existing pins.

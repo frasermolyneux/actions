@@ -251,12 +251,14 @@ from a failed/skipped job remains non-success even if its test counters passed.
 
 `node --test dotnet-test/action.test.js dotnet-test/coverage.test.js dotnet-test/run-tests.test.js dotnet-test-report/report.test.js test-results-summary/summary.test.js` exercises release ordering, parsing,
 failure propagation, source annotations, and comment ownership/write-context/stale-run behavior.
-The `Test reporting contracts` workflow additionally runs two real xUnit projects on both .NET 9
-and .NET 10 on Linux and Windows, and asserts that all four executions, the artifact ID and
-real native coverage instrumentation survive.
+The `Test reporting contracts` workflow additionally runs two real xUnit projects targeting
+`net10.0` and `net11.0` (SDKs `10.0.x` and `11.0.x`) on Linux and Windows, and asserts that all
+four executions and the artifact ID survive.
 The evidence round-trip checks the exact uploaded artifact and current run, verifies
 the archive digest, and retries only temporary HTTP 404 responses up to six attempts
 five seconds apart. Persistent absence, permission errors, and digest mismatches fail;
 the test never substitutes local evidence for the downloaded archive.
 The coverage smoke uses an independently checked out reviewed revision different from its
-caller definition, proving that actual tested-source provenance is preserved.
+caller definition, proving that actual tested-source provenance is preserved, and asserts that
+all four executions and real native coverage instrumentation survive. That historical
+revision's fixtures target `net9.0` and `net10.0`, so the job also installs SDK `9.0.x` for it.
