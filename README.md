@@ -6,9 +6,10 @@
 [![Devops Secure Scanning](https://github.com/frasermolyneux/actions/actions/workflows/devops-secure-scanning.yml/badge.svg)](https://github.com/frasermolyneux/actions/actions/workflows/devops-secure-scanning.yml)
 
 ## Documentation
-- [docs/publish-nuget-packages.md](docs/publish-nuget-packages.md) - OIDC-only NuGet publishing v3, trusted publishing prerequisites and migration from stored keys.
+- [docs/publish-nuget-packages.md](docs/publish-nuget-packages.md) - OIDC-only NuGet publishing v3, trusted publishing prerequisites, migration from stored keys, release verification and producer/consumer coordination.
 - [docs/terraform-standards.md](docs/terraform-standards.md) - Terraform root pins,
-  readonly provider locks, source-bound saved plans and metadata-only execution receipts.
+  readonly provider locks, source-bound saved plans, metadata-only execution receipts
+  and read-only lifecycle and state-lock triage.
 - [docs/workflow-linting.md](docs/workflow-linting.md) - Released-parser compatibility
   for commit-bound self references without disabling workflow or ShellCheck rules.
 - [docs/action-versioning.md](docs/action-versioning.md) - Tagging strategy and guidance for selecting version pins.

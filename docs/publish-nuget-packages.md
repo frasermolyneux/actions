@@ -112,7 +112,12 @@ the last published version of the same package ID:
 - the package IDs and versions are the intended ones, with none missing or extra;
 - the target-framework asset folders under `lib/` and `ref/`. Removing a target
   framework that consumers still use is a breaking change for that version line,
-  even when the code is unchanged;
+  even when the code is unchanged. Decide the version line **before** removing an
+  asset: use the [consumer graph](#coordinating-producers-and-consumers) to show
+  that no active consumer of this line needs the framework (or restores it through
+  an older compatible asset), and publish the removal in the line those consumers
+  have agreed to move to, normally a new major version. Adding a framework beside
+  existing ones is additive;
 - the dependency groups in the `.nuspec`, per target framework.
 
 A `.nupkg` is a zip archive:
@@ -152,3 +157,52 @@ differ between releases, and GitHub only warns about an unknown input.
   build of that version.
 - Where practical, restore and build a representative consumer of the new version
   for each supported target framework.
+
+## Coordinating producers and consumers
+
+When one package release unblocks others, keep a **transient** per-framework graph
+for that release in the producer pull request or handoff. It is working evidence,
+not a maintained document, workflow or generated artifact.
+
+1. **Producer side.** For each package ID, record the producer repository and
+   exact version, its release tag or commit SHA, the `lib/` and `ref/` frameworks
+   and the `.nuspec` dependency groups per framework (dependency ID and range).
+2. **Consumer side.** For each downstream repository and project, record the
+   frameworks it builds, the package version it references and the version and
+   asset each framework **resolves**, including transitive packages. The
+   `PackageReference` alone is not the resolved graph; inspect the restore result
+   per framework:
+
+   ```bash
+   dotnet list <PROJECT> package --include-transitive
+   ```
+
+   In `obj/project.assets.json`, the `targets` section lists the asset folder each
+   framework actually uses. A restore can succeed through an older compatible
+   asset, so a framework that is still restoring is not proof the removal is safe.
+3. **Order and compatibility.** Publish and verify producers before their
+   consumers, leaf packages first, and check the graph before removing an asset
+   (see the version-line rule above). A consumer restoring a framework the new
+   version no longer provides fails (NU1202), so it must either move to a supported
+   framework or stay on the earlier version line.
+4. **Feed propagation.** After publishing, wait a bounded time for the exact
+   version to appear in the flat-container index, as above, then confirm that the
+   consumer's configured sources (and any package source mapping) resolve it with a
+   fresh `dotnet restore --no-cache`. Index visibility does not prove every
+   consumer's restore can see it yet.
+5. **One verified producer handoff.** Unblock all waiting consumers with a single
+   handoff from the producer owner containing: package IDs and exact versions, the
+   release tag or SHA, the publishing run and evidence that the publish step ran,
+   the feed-index confirmation, a comparison of the downloaded published `.nupkg`
+   with the intended build (frameworks and dependency groups), and the result of a
+   representative consumer restore and build per supported framework. Consumers
+   adopt that exact version once and do not each rediscover or re-verify the
+   producer; revise the handoff only if the version changes.
+6. **No blind retries.** Do not rerun a publish or consumer workflow because a
+   version is missing or a restore failed. First classify the cause: the publish
+   step skipped, a skipped duplicate holding an earlier build, index delay, a
+   wrong version, framework or dependency range, or consumer source configuration.
+   Rerun only after a specific cause is fixed or the bounded propagation wait has
+   elapsed with the exact version still absent, or for the documented
+   missing-symbol recovery. NuGet.org does not let a published version be
+   replaced, so a wrong package needs a new version.
