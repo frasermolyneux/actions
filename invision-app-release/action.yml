@@ -1,0 +1,47 @@
+name: Invision app release implementation
+description: Package a tracked Invision app, verify a published release, or open a workload delivery PR.
+inputs:
+  stage:
+    description: Implementation stage (package, release, prepare or delivery).
+    required: true
+  app:
+    description: Invision application directory name.
+    required: true
+  source-commit:
+    description: Exact checked-out source commit for PR package verification.
+    required: false
+  release-tag:
+    description: Exact published tag for delivery.
+    required: false
+  target:
+    description: Delivery target (test or production).
+    required: false
+  reason:
+    description: Reason recorded in a delivery request.
+    required: false
+outputs:
+  package-directory:
+    description: Directory containing the PR verification archive and manifest.
+    value: ${{ steps.execute.outputs.package-directory }}
+  release-tag:
+    description: Published tag, empty when the version did not change.
+    value: ${{ steps.execute.outputs.release-tag }}
+  pull-request-url:
+    description: URL of the destination delivery pull request.
+    value: ${{ steps.execute.outputs.pull-request-url }}
+runs:
+  using: composite
+  steps:
+    - id: execute
+      shell: bash
+      env:
+        INVISION_STAGE: ${{ inputs.stage }}
+        INVISION_APP: ${{ inputs.app }}
+        INVISION_SOURCE: ${{ inputs.source-commit }}
+        INVISION_TAG: ${{ inputs.release-tag }}
+        INVISION_TARGET: ${{ inputs.target }}
+        INVISION_REASON: ${{ inputs.reason }}
+      run: |
+        args=("$INVISION_STAGE" --app="$INVISION_APP" --source-commit="$INVISION_SOURCE" --tag="$INVISION_TAG" --reason="$INVISION_REASON")
+        if [[ -n "$INVISION_TARGET" ]]; then args+=(--target "$INVISION_TARGET"); fi
+        python3 "$GITHUB_ACTION_PATH/release.py" "${args[@]}"

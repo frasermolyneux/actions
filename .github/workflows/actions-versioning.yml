@@ -58,6 +58,7 @@ jobs:
             dotnet-web-publish
             logic-app-ci
             publish-nuget-packages
+            invision-app-release
             run-api-integration-tests
             repository-analysis-context
             repository-analysis-local
@@ -103,6 +104,8 @@ jobs:
               PATTERN='^(codequality/|dotnet-(ci|web-ci|func-ci|sdk-setup|test|test-report)/|nbgv-metadata/|test-results-summary/|\.github/workflows/codequality\.yml$)'
             elif [[ "$ACTION" == "devops-secure-scanning" ]]; then
               PATTERN='^(devops-secure-scanning/|scanner-sarif-policy/|\.github/workflows/devops-secure-scanning\.yml$)'
+            elif [[ "$ACTION" == "invision-app-release" ]]; then
+              PATTERN='^(invision-app-release/|\.github/workflows/invision-app-(release|promote)\.yml$)'
             elif [[ "$ACTION" == "repository-analysis-sonar" ]]; then
               PATTERN='^(repository-analysis-sonar/|repository-analysis-(context|state)/|dotnet-test(-report)?/|\.github/workflows/repository-analysis-sonar\.yml$)'
             elif [[ "$ACTION" == "repository-analysis-codeql" ]]; then

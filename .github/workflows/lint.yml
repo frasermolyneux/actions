@@ -66,6 +66,10 @@ jobs:
         shell: bash
         run: node --test repository-analysis-context/policy.test.mjs repository-analysis-context/release.test.mjs scanner-sarif-policy/policy.test.mjs scripts/scanner-config.test.mjs scripts/workflow-releases.test.mjs
 
+      - name: Test Invision app release and delivery
+        shell: bash
+        run: python3 -m unittest discover -s invision-app-release -p 'test_*.py'
+
       - name: Exercise live repository analysis preflight
         uses: $/repository-analysis-context
         with:
