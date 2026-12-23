@@ -84,22 +84,22 @@ def safe_path(name):
     )
 
 
-def require_upgrade_payloads(entries, long_version):
-    directory = f"setup/upg_{long_version}/"
-    path = f"{directory}data.json"
-    if path not in entries:
-        return
-    _, oid = entries[path]
-    steps = json.loads(git("cat-file", "blob", oid)).get("steps", {})
-    require(isinstance(steps, dict), f"Invalid upgrade steps in {path}")
-    for step in ("lang", "widgets"):
-        enabled = steps.get(step, False)
-        require(type(enabled) is bool, f"Invalid {step} upgrade flag in {path}")
-        require(not enabled or f"{directory}{step}.json" in entries,
-                f"Enabled upgrade step is missing {directory}{step}.json")
+def require_upgrade_payloads(entries, previous_long_version, long_version):
+    for path, (_, oid) in entries.items():
+        match = re.fullmatch(r"setup/upg_([1-9][0-9]{0,9})/data\.json", path)
+        if not match or not previous_long_version < int(match[1]) <= long_version:
+            continue
+        directory = path.removesuffix("data.json")
+        steps = json.loads(git("cat-file", "blob", oid)).get("steps", {})
+        require(isinstance(steps, dict), f"Invalid upgrade steps in {path}")
+        for step in ("lang", "widgets"):
+            enabled = steps.get(step, False)
+            require(type(enabled) is bool, f"Invalid {step} upgrade flag in {path}")
+            require(not enabled or f"{directory}{step}.json" in entries,
+                    f"Enabled upgrade step is missing {directory}{step}.json")
 
 
-def package(app, commit, output, version, long_version, repo, *, publishing=False):
+def package(app, commit, output, version, long_version, repo, *, previous_long_version=None):
     root = f"applications/{app}"
     metadata = json.loads(git("show", f"{commit}:{root}/data/application.json"))
     require(metadata.get("app_directory") == app, "Invision metadata names a different app")
@@ -119,8 +119,8 @@ def package(app, commit, output, version, long_version, repo, *, publishing=Fals
     require(len(entries) <= MAX_MEMBERS, "Archive contains too many entries")
     require({"Application.php", "data/application.json", "data/versions.json"} <= entries.keys(),
             "Archive is missing native Invision metadata")
-    if publishing:
-        require_upgrade_payloads(entries, long_version)
+    if previous_long_version is not None:
+        require_upgrade_payloads(entries, previous_long_version, int(long_version))
 
     output.mkdir()
     archive = output / f"{app}-{long_version}.tar"
@@ -165,7 +165,7 @@ def version_change(before, commit, root):
     require(int(current[1]) > int(previous[1]) and
             tuple(map(int, current[0].split("."))) > tuple(map(int, previous[0].split("."))),
             "Both Invision versions must increase before publishing")
-    return current
+    return int(previous[1]), *current
 
 
 def validate_tag(tag):
@@ -221,9 +221,10 @@ def release_app(app, repo, work):
     if current is None:
         print("Invision version unchanged; nothing to publish")
         return
-    version, long_version = current
+    previous_long_version, version, long_version = current
     output = work / "package"
-    archive = package(app, commit, output, version, long_version, repo, publishing=True)
+    archive = package(app, commit, output, version, long_version, repo,
+                      previous_long_version=previous_long_version)
     tag = f"v{version}"
     if git("tag", "--list", tag).strip():
         require(git("rev-parse", f"refs/tags/{tag}^{{commit}}").decode().strip() == commit,

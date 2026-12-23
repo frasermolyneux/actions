@@ -32,8 +32,9 @@ existing release only when its assets and tag match. A partially uploaded draft
 or conflicting tag must be investigated; the workflow never overwrites assets.
 Package verification does not prove equivalence to a native Invision ACP export.
 Publication also rejects a missing tracked `lang.json` or `widgets.json` when
-`setup/upg_<longVersion>/data.json` for the newly published version enables that
-step. This does not reinterpret preserved historical upgrade metadata.
+`setup/upg_<longVersion>/data.json` enables that step for a version newer than
+the push base and up to the newly published version. This does not reinterpret
+preserved historical upgrade metadata.
 
 For production, set the caller repository variable
 `INVISION_PRODUCTION_ALLOWED_ACTORS` to a JSON array of GitHub logins, for example

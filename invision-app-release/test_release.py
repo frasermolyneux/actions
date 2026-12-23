@@ -73,7 +73,7 @@ class PackageTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Both Invision versions"):
             release.version_change(same, wrong, root)
         release.write_json(self.versions, {"11": "1.0.2"})
-        self.assertEqual(release.version_change(same, self.commit(), root), ("1.0.2", "11"))
+        self.assertEqual(release.version_change(same, self.commit(), root), (10, "1.0.2", "11"))
 
     def test_package_rejects_nonportable_paths(self):
         (self.app / "data" / "unsafe name").touch()
@@ -81,20 +81,26 @@ class PackageTests(unittest.TestCase):
             release.package(APP, self.commit(), self.directory / "bad", "1.0.1", "10", REPO)
 
     def test_publishing_requires_payloads_enabled_by_upgrade_metadata(self):
-        upgrade = self.app / "setup" / "upg_10"
+        upgrade = self.app / "setup" / "upg_11"
         upgrade.mkdir(parents=True)
-        release.write_json(upgrade / "data.json", {"steps": {"lang": True, "widgets": True}})
-        historical = self.app / "setup" / "upg_9"
+        release.write_json(upgrade / "data.json", {"steps": {"lang": True}})
+        current = self.app / "setup" / "upg_12"
+        current.mkdir()
+        release.write_json(current / "data.json", {"steps": {"widgets": True}})
+        historical = self.app / "setup" / "upg_10"
         historical.mkdir()
         release.write_json(historical / "data.json", {"steps": {"lang": True}})
+        release.write_json(self.versions, {"10": "1.0.1", "11": "1.0.2", "12": "1.0.3"})
         commit = self.commit()
-        release.package(APP, commit, self.directory / "pr-package", "1.0.1", "10", REPO)
-        for step in ("lang", "widgets"):
-            with self.assertRaisesRegex(ValueError, rf"setup/upg_10/{step}\.json"):
-                release.package(APP, commit, self.directory / "release", "1.0.1", "10", REPO, publishing=True)
-            release.write_json(upgrade / f"{step}.json", {"fixture": "payload"})
+        release.package(APP, commit, self.directory / "pr-package", "1.0.3", "12", REPO)
+        for folder, step in ((upgrade, "lang"), (current, "widgets")):
+            with self.assertRaisesRegex(ValueError, rf"setup/{folder.name}/{step}\.json"):
+                release.package(APP, commit, self.directory / "release", "1.0.3", "12", REPO,
+                                previous_long_version=10)
+            release.write_json(folder / f"{step}.json", {"fixture": "payload"})
             commit = self.commit()
-        release.package(APP, commit, self.directory / "release", "1.0.1", "10", REPO, publishing=True)
+        release.package(APP, commit, self.directory / "release", "1.0.3", "12", REPO,
+                        previous_long_version=10)
 
     def test_release_refuses_existing_tag_on_different_commit(self):
         release.write_json(self.versions, {"11": "1.0.2"})
