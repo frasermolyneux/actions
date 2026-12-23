@@ -84,6 +84,9 @@ class PackageTests(unittest.TestCase):
         upgrade = self.app / "setup" / "upg_10"
         upgrade.mkdir(parents=True)
         release.write_json(upgrade / "data.json", {"steps": {"lang": True, "widgets": True}})
+        historical = self.app / "setup" / "upg_9"
+        historical.mkdir()
+        release.write_json(historical / "data.json", {"steps": {"lang": True}})
         commit = self.commit()
         release.package(APP, commit, self.directory / "pr-package", "1.0.1", "10", REPO)
         for step in ("lang", "widgets"):
