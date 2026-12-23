@@ -22,13 +22,13 @@ class WorkflowSecretTests(unittest.TestCase):
         workflows = Path(__file__).resolve().parent.parent / ".github" / "workflows"
 
         def load(name):
-            return yaml.load((workflows / name).read_text(encoding="utf-8"), Loader=yaml.BaseLoader)
+            return yaml.safe_load((workflows / name).read_text(encoding="utf-8"))
 
         release_workflow = load("invision-app-release.yml")
         promote_workflow = load("invision-app-promote.yml")
         name = "FORUM_RELEASE_APP_PEM"
         for workflow in (release_workflow, promote_workflow):
-            self.assertEqual(workflow["on"]["workflow_call"]["secrets"][name]["required"], "true")
+            self.assertTrue(workflow[True]["workflow_call"]["secrets"][name]["required"])
         deliver = release_workflow["jobs"]["deliver"]
         self.assertEqual(deliver["secrets"][name], "${{ secrets.FORUM_RELEASE_APP_PEM }}")
         job = promote_workflow["jobs"]["deliver"]
