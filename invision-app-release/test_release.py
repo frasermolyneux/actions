@@ -141,31 +141,71 @@ class DeliveryTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 release.authorize_delivery("production")
 
+    def deliver(self, target, work, auto_merge=None):
+        archive = work / "xicommunity-10.tar"
+        archive.write_bytes(b"released bytes\r\n")
+        manifest = {
+            "schemaVersion": 1, "app": APP, "version": "1.0.1", "longVersion": 10,
+            "sha256": release.digest(archive), "sourceRepository": REPO, "sourceCommit": COMMIT,
+            "releaseTag": "v1.0.1",
+        }
+        environment = {
+            "GITHUB_EVENT_NAME": "push" if target == "test" else "workflow_dispatch",
+            "GITHUB_SHA": COMMIT, "GITHUB_RUN_ID": "123", "GITHUB_RUN_ATTEMPT": "2",
+            "GITHUB_ACTOR": "owner", "GITHUB_TRIGGERING_ACTOR": "owner",
+            "INVISION_PRODUCTION_ALLOWED_ACTORS": '["owner"]', "GITHUB_OUTPUT": str(work / "output"),
+        }
+        head = "c" * 40
+        url = f"https://github.com/frasermolyneux/{release.DESTINATIONS[target]}/pull/42"
+        responses = [{"object": {"sha": "base"}}, {"tree": {"sha": "old-tree"}},
+                     {"truncated": False, "tree": []}, {"sha": "json"}, {"sha": "tar"},
+                     {"sha": "new-tree"}, {"sha": head}, {},
+                     {"html_url": url, "node_id": "PR_node", "head": {"sha": head}}]
+        with (patch.dict(os.environ, environment, clear=True),
+              patch.object(release, "download_assets", return_value=(manifest, archive, False)),
+              patch.object(release, "validate_assets", return_value=(manifest, archive)),
+              patch.object(release, "api", side_effect=responses) as api,
+              patch.object(release, "gh", side_effect=[auto_merge]) as gh):
+            release.prepare_delivery(APP, REPO, "v1.0.1", target, "Automatic", work)
+            try:
+                release.open_delivery(APP, REPO, "v1.0.1", target, work)
+            finally:
+                self.assertIn(url, (work / "output").read_text())
+        return api, gh, manifest, archive, head
+
+    def test_test_delivery_queues_squash_auto_merge_at_created_head(self):
+        with tempfile.TemporaryDirectory() as directory:
+            head = "c" * 40
+            accepted = json.dumps({"data": {"enablePullRequestAutoMerge": {"pullRequest": {
+                "headRefOid": head, "autoMergeRequest": {"mergeMethod": "SQUASH"}}}}}).encode()
+            _, gh, _, _, _ = self.deliver("test", Path(directory), accepted)
+            args = gh.call_args.args
+            self.assertEqual(args[:2], ("api", "graphql"))
+            self.assertIn("expectedHeadOid: $expectedHeadOid", args[3])
+            self.assertIn("mergeMethod: SQUASH", args[3])
+            self.assertEqual(args[4:], ("-f", "pullRequestId=PR_node", "-f", f"expectedHeadOid={head}"))
+
+    def test_refused_test_auto_merge_fails_with_open_pr_link(self):
+        refusal = subprocess.CalledProcessError(1, ["gh"])
+        for response in (refusal, json.dumps({"data": {"enablePullRequestAutoMerge": {"pullRequest": {
+                "headRefOid": "d" * 40, "autoMergeRequest": {"mergeMethod": "SQUASH"}}}}}).encode()):
+            with tempfile.TemporaryDirectory() as directory:
+                with self.assertRaisesRegex(ValueError, r"stays open: .*xi-forums-test/pull/42"):
+                    self.deliver("test", Path(directory), response)
+
+    def test_production_delivery_never_requests_auto_merge(self):
+        with tempfile.TemporaryDirectory() as directory:
+            api, gh, _, _, _ = self.deliver("production", Path(directory))
+            gh.assert_not_called()
+            self.assertTrue(all(call.args[0].startswith("repos/frasermolyneux/xi-forums/")
+                                for call in api.call_args_list))
+
     def test_delivery_creates_one_commit_with_only_request_and_exact_archive(self):
         with tempfile.TemporaryDirectory() as directory:
             work = Path(directory)
-            archive = work / "xicommunity-10.tar"
-            archive.write_bytes(b"released bytes\r\n")
-            manifest = {
-                "schemaVersion": 1, "app": APP, "version": "1.0.1", "longVersion": 10,
-                "sha256": release.digest(archive), "sourceRepository": REPO, "sourceCommit": COMMIT,
-                "releaseTag": "v1.0.1",
-            }
-            environment = {
-                "GITHUB_EVENT_NAME": "push", "GITHUB_SHA": COMMIT, "GITHUB_RUN_ID": "123",
-                "GITHUB_RUN_ATTEMPT": "2", "GITHUB_TRIGGERING_ACTOR": "owner",
-                "GITHUB_OUTPUT": str(work / "output"),
-            }
-            responses = [{"object": {"sha": "base"}}, {"tree": {"sha": "old-tree"}},
-                         {"truncated": False, "tree": []}, {"sha": "json"}, {"sha": "tar"},
-                         {"sha": "new-tree"}, {"sha": "commit"}, {},
-                         {"html_url": "https://github.com/frasermolyneux/xi-forums-test/pull/42"}]
-            with (patch.dict(os.environ, environment, clear=True),
-                  patch.object(release, "download_assets", return_value=(manifest, archive, False)),
-                  patch.object(release, "validate_assets", return_value=(manifest, archive)),
-                  patch.object(release, "api", side_effect=responses) as api):
-                release.prepare_delivery(APP, REPO, "v1.0.1", "test", "Automatic", work)
-                release.open_delivery(APP, REPO, "v1.0.1", "test", work)
+            accepted = json.dumps({"data": {"enablePullRequestAutoMerge": {"pullRequest": {
+                "headRefOid": "c" * 40, "autoMergeRequest": {"mergeMethod": "SQUASH"}}}}}).encode()
+            api, _, manifest, archive, head = self.deliver("test", work, accepted)
             calls = [call.args for call in api.call_args_list]
             self.assertTrue(all(path.startswith("repos/frasermolyneux/xi-forums-test/") for path, *_ in calls))
             request = json.loads(base64.b64decode(calls[3][1]["content"]))
@@ -179,7 +219,7 @@ class DeliveryTests(unittest.TestCase):
             self.assertEqual([entry["path"] for entry in calls[5][1]["tree"]],
                              ["refresh-requests/123-2.json", "invision-app-releases/xicommunity/123-2.tar"])
             self.assertEqual(calls[6][1]["parents"], ["base"])
-            self.assertEqual(calls[7][1]["sha"], "commit")
+            self.assertEqual(calls[7][1]["sha"], head)
             self.assertEqual(calls[8][1]["base"], "main")
 
 

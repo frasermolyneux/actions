@@ -352,6 +352,32 @@ def open_delivery(app, repo, tag, target, work):
     })
     print(pull["html_url"])
     set_output("pull-request-url", pull["html_url"])
+    if target == "test":
+        enable_test_auto_merge(pull, commit)
+
+
+AUTO_MERGE = """mutation($pullRequestId: ID!, $expectedHeadOid: GitObjectID!) {
+  enablePullRequestAutoMerge(input: {pullRequestId: $pullRequestId, expectedHeadOid: $expectedHeadOid,
+                                     mergeMethod: SQUASH}) {
+    pullRequest { headRefOid autoMergeRequest { mergeMethod } }
+  }
+}"""
+
+
+def enable_test_auto_merge(pull, commit):
+    # GitHub checks expectedHeadOid only at enablement; destination rules gate the eventual merge.
+    url = pull["html_url"]
+    try:
+        require(pull["head"]["sha"] == commit, "Delivery PR head differs from the created commit")
+        result = json.loads(gh("api", "graphql", "-f", f"query={AUTO_MERGE}",
+                               "-f", f"pullRequestId={pull['node_id']}", "-f", f"expectedHeadOid={commit}"))
+        queued = result["data"]["enablePullRequestAutoMerge"]["pullRequest"]
+        accepted = (queued["headRefOid"] == commit
+                    and (queued["autoMergeRequest"] or {}).get("mergeMethod") == "SQUASH")
+    except (subprocess.CalledProcessError, KeyError, TypeError, ValueError):
+        accepted = False
+    require(accepted, f"GitHub did not queue squash auto-merge at {commit}; the delivery PR stays open: {url}")
+    print(f"Queued squash auto-merge for {url} at {commit}")
 
 
 def main():
