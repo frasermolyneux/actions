@@ -1,4 +1,5 @@
 import base64
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -35,6 +36,21 @@ class WorkflowSecretTests(unittest.TestCase):
         self.assertEqual(job["environment"], "forum-release")
         token = next(step for step in job["steps"] if step.get("id") == "token")
         self.assertEqual(token["with"]["private-key"], "${{ secrets.FORUM_RELEASE_APP_PEM }}")
+
+    def test_explicit_redelivery_routes_only_to_test(self):
+        workflows = Path(__file__).resolve().parent.parent / ".github" / "workflows"
+        workflow = yaml.safe_load((workflows / "invision-app-promote.yml").read_text(encoding="utf-8"))
+        flag = workflow[True]["workflow_call"]["inputs"]["test-redelivery"]
+        self.assertEqual((flag["type"], flag["default"]), ("boolean", False))
+        steps = workflow["jobs"]["deliver"]["steps"]
+        prepare = next(step for step in steps if step.get("name") == "Authorize request and verify published assets")
+        delivery = next(step for step in steps if step.get("id") == "delivery")
+        token = next(step for step in steps if step.get("id") == "token")
+        self.assertEqual(prepare["with"]["target"], delivery["with"]["target"])
+        for step in (prepare, delivery):
+            self.assertEqual(step["with"]["test-redelivery"], "${{ inputs.test-redelivery }}")
+            self.assertIn("!inputs.test-redelivery", step["with"]["target"])
+        self.assertIn("!inputs.test-redelivery", token["with"]["repositories"])
 
 
 class PackageTests(unittest.TestCase):
@@ -162,17 +178,34 @@ class DeliveryTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 release.authorize_delivery("production")
 
-    def deliver(self, target, work, auto_merge=None):
-        archive = work / "xicommunity-10.tar"
+    def test_manual_test_delivery_requires_explicit_flag_and_both_allowlisted_actors(self):
+        env = {"GITHUB_EVENT_NAME": "workflow_dispatch", "GITHUB_ACTOR": "owner",
+               "GITHUB_TRIGGERING_ACTOR": "other", "INVISION_PRODUCTION_ALLOWED_ACTORS": '["owner"]'}
+        with patch.dict(os.environ, env, clear=True):
+            with self.assertRaisesRegex(ValueError, "explicit"):
+                release.authorize_delivery("test")
+            with self.assertRaisesRegex(ValueError, "both"):
+                release.authorize_delivery("test", True)
+            os.environ["GITHUB_TRIGGERING_ACTOR"] = "owner"
+            release.authorize_delivery("test", True)
+            with self.assertRaisesRegex(ValueError, "explicit"):
+                release.authorize_delivery("production", True)
+            os.environ["GITHUB_EVENT_NAME"] = "push"
+            with self.assertRaisesRegex(ValueError, "explicit"):
+                release.authorize_delivery("test", True)
+            release.authorize_delivery("test")
+
+    def deliver(self, target, work, auto_merge=None, *, app=APP, repo=REPO, redelivery=False, run_id="123"):
+        archive = work / f"{app}-10.tar"
         archive.write_bytes(b"released bytes\r\n")
         manifest = {
-            "schemaVersion": 1, "app": APP, "version": "1.0.1", "longVersion": 10,
-            "sha256": release.digest(archive), "sourceRepository": REPO, "sourceCommit": COMMIT,
+            "schemaVersion": 1, "app": app, "version": "1.0.1", "longVersion": 10,
+            "sha256": release.digest(archive), "sourceRepository": repo, "sourceCommit": COMMIT,
             "releaseTag": "v1.0.1",
         }
         environment = {
-            "GITHUB_EVENT_NAME": "push" if target == "test" else "workflow_dispatch",
-            "GITHUB_SHA": COMMIT, "GITHUB_RUN_ID": "123", "GITHUB_RUN_ATTEMPT": "2",
+            "GITHUB_EVENT_NAME": "push" if target == "test" and not redelivery else "workflow_dispatch",
+            "GITHUB_SHA": "b" * 40 if redelivery else COMMIT, "GITHUB_RUN_ID": run_id, "GITHUB_RUN_ATTEMPT": "2",
             "GITHUB_ACTOR": "owner", "GITHUB_TRIGGERING_ACTOR": "owner",
             "INVISION_PRODUCTION_ALLOWED_ACTORS": '["owner"]', "GITHUB_OUTPUT": str(work / "output"),
         }
@@ -187,12 +220,117 @@ class DeliveryTests(unittest.TestCase):
               patch.object(release, "validate_assets", return_value=(manifest, archive)),
               patch.object(release, "api", side_effect=responses) as api,
               patch.object(release, "gh", side_effect=[auto_merge]) as gh):
-            release.prepare_delivery(APP, REPO, "v1.0.1", target, "Automatic", work)
+            release.prepare_delivery(app, repo, "v1.0.1", target, "Automatic", work, redelivery)
             try:
-                release.open_delivery(APP, REPO, "v1.0.1", target, work)
+                release.open_delivery(app, repo, "v1.0.1", target, work, redelivery)
             finally:
                 self.assertIn(url, (work / "output").read_text())
         return api, gh, manifest, archive, head
+
+    def test_manual_redelivery_uses_original_source_and_new_test_request_for_each_app(self):
+        accepted = json.dumps({"data": {"enablePullRequestAutoMerge": {"pullRequest": {
+            "headRefOid": "c" * 40, "autoMergeRequest": {"mergeMethod": "SQUASH"}}}}}).encode()
+        for app, repository in release.APPS.items():
+            with self.subTest(app=app), tempfile.TemporaryDirectory() as directory:
+                work = Path(directory)
+                repo = f"frasermolyneux/{repository}"
+                api, _, manifest, archive, _ = self.deliver(
+                    "test", work, accepted, app=app, repo=repo, redelivery=True)
+                calls = [call.args for call in api.call_args_list]
+                self.assertTrue(all(path.startswith("repos/frasermolyneux/xi-forums-test/") for path, *_ in calls))
+                request = json.loads(base64.b64decode(calls[3][1]["content"]))
+                self.assertEqual(request["sourceCommit"], COMMIT)
+                self.assertEqual(request["requestId"], "123-2")
+                self.assertEqual(request["archive"], f"invision-app-releases/{app}/123-2.tar")
+                self.assertEqual(base64.b64decode(calls[4][1]["content"]), archive.read_bytes())
+                self.assertIn(f"{repo}@{manifest['sourceCommit']}", calls[8][1]["body"])
+
+    def test_separate_redelivery_dispatches_create_distinct_requests(self):
+        accepted = json.dumps({"data": {"enablePullRequestAutoMerge": {"pullRequest": {
+            "headRefOid": "c" * 40, "autoMergeRequest": {"mergeMethod": "SQUASH"}}}}}).encode()
+        requests = []
+        for run_id in ("123", "124"):
+            with tempfile.TemporaryDirectory() as directory:
+                api, _, _, _, _ = self.deliver("test", Path(directory), accepted,
+                                                redelivery=True, run_id=run_id)
+                requests.append(json.loads(base64.b64decode(api.call_args_list[3].args[1]["content"])))
+        self.assertEqual([request["requestId"] for request in requests], ["123-2", "124-2"])
+        self.assertNotEqual(requests[0]["archive"], requests[1]["archive"])
+        self.assertEqual(requests[0]["sourceCommit"], requests[1]["sourceCommit"])
+
+    def test_existing_request_identity_is_rejected_without_writing(self):
+        with tempfile.TemporaryDirectory() as directory:
+            work = Path(directory)
+            archive = work / "xicommunity-10.tar"
+            archive.write_bytes(b"published archive")
+            manifest = {
+                "schemaVersion": 1, "app": APP, "version": "1.0.1", "longVersion": 10,
+                "sha256": release.digest(archive), "sourceRepository": REPO, "sourceCommit": COMMIT,
+                "releaseTag": "v1.0.1",
+            }
+            environment = {
+                "GITHUB_EVENT_NAME": "workflow_dispatch", "GITHUB_SHA": "b" * 40,
+                "GITHUB_RUN_ID": "123", "GITHUB_RUN_ATTEMPT": "2",
+                "GITHUB_ACTOR": "owner", "GITHUB_TRIGGERING_ACTOR": "owner",
+                "INVISION_PRODUCTION_ALLOWED_ACTORS": '["owner"]',
+            }
+            responses = [
+                {"object": {"sha": "base"}}, {"tree": {"sha": "base-tree"}},
+                {"truncated": False, "tree": [{"path": "refresh-requests/123-2.json"}]},
+            ]
+            with (patch.dict(os.environ, environment, clear=True),
+                  patch.object(release, "download_assets", return_value=(manifest, archive, False)),
+                  patch.object(release, "validate_assets", return_value=(manifest, archive)),
+                  patch.object(release, "api", side_effect=responses) as api):
+                release.prepare_delivery(APP, REPO, "v1.0.1", "test", "Retry", work, True)
+                with self.assertRaisesRegex(ValueError, "delivery path already exists"):
+                    release.open_delivery(APP, REPO, "v1.0.1", "test", work, True)
+                self.assertEqual(api.call_count, 3)
+
+    def test_push_delivery_still_requires_matching_source(self):
+        with tempfile.TemporaryDirectory() as directory:
+            manifest = {"sourceCommit": COMMIT}
+            env = {"GITHUB_EVENT_NAME": "push", "GITHUB_SHA": "b" * 40}
+            with (patch.dict(os.environ, env, clear=True),
+                  patch.object(release, "download_assets", return_value=(manifest, None, False))):
+                with self.assertRaisesRegex(ValueError, "does not match the push"):
+                    release.prepare_delivery(APP, REPO, "v1.0.1", "test", "reason", Path(directory))
+
+    def test_download_rejects_mismatched_release_identity_and_archive(self):
+        for app, repository in release.APPS.items():
+            for failure in (None, "tag", "digest", "draft", "prerelease"):
+                with self.subTest(app=app, failure=failure), tempfile.TemporaryDirectory() as directory:
+                    repo = f"frasermolyneux/{repository}"
+                    metadata = {"isDraft": failure == "draft", "isPrerelease": failure == "prerelease",
+                                "assets": [{"name": "manifest.json"}, {"name": f"{app}-10.tar"}],
+                                "targetCommitish": COMMIT}
+                    content = b"published archive"
+                    manifest = {"schemaVersion": 1, "app": app, "version": "1.0.1", "longVersion": 10,
+                                "sha256": "0" * 64 if failure == "digest" else hashlib.sha256(content).hexdigest(),
+                                "sourceRepository": repo, "sourceCommit": COMMIT, "releaseTag": "v1.0.1"}
+
+                    def fake_gh(*args):
+                        if args[:2] == ("release", "view"):
+                            return json.dumps(metadata).encode()
+                        target = Path(args[args.index("--dir") + 1])
+                        name = args[args.index("--pattern") + 1]
+                        if name == "manifest.json":
+                            release.write_json(target / name, manifest)
+                        else:
+                            (target / name).write_bytes(content)
+                        return b""
+
+                    ref = {"object": {"type": "commit", "sha": "b" * 40 if failure == "tag" else COMMIT}}
+                    with patch.object(release, "gh", side_effect=fake_gh), patch.object(release, "api", return_value=ref):
+                        if failure:
+                            with self.assertRaises(ValueError):
+                                release.download_assets(app, repo, "v1.0.1", Path(directory) / "release")
+                        else:
+                            actual, archive, draft = release.download_assets(
+                                app, repo, "v1.0.1", Path(directory) / "release")
+                            self.assertEqual(actual, manifest)
+                            self.assertEqual(archive.read_bytes(), content)
+                            self.assertFalse(draft)
 
     def test_test_delivery_queues_squash_auto_merge_at_created_head(self):
         with tempfile.TemporaryDirectory() as directory:

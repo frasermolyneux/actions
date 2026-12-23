@@ -19,6 +19,10 @@ inputs:
   reason:
     description: Reason recorded in a delivery request.
     required: false
+  test-redelivery:
+    description: Explicitly redeliver a published release to test from a manual dispatch.
+    required: false
+    default: 'false'
 outputs:
   package-directory:
     description: Directory containing the PR verification archive and manifest.
@@ -41,7 +45,8 @@ runs:
         INVISION_TAG: ${{ inputs.release-tag }}
         INVISION_TARGET: ${{ inputs.target }}
         INVISION_REASON: ${{ inputs.reason }}
+        INVISION_TEST_REDELIVERY: ${{ inputs.test-redelivery }}
       run: |
-        args=("$INVISION_STAGE" --app="$INVISION_APP" --source-commit="$INVISION_SOURCE" --tag="$INVISION_TAG" --reason="$INVISION_REASON")
+        args=("$INVISION_STAGE" --app="$INVISION_APP" --source-commit="$INVISION_SOURCE" --tag="$INVISION_TAG" --reason="$INVISION_REASON" --test-redelivery="$INVISION_TEST_REDELIVERY")
         if [[ -n "$INVISION_TARGET" ]]; then args+=(--target "$INVISION_TARGET"); fi
         python3 "$GITHUB_ACTION_PATH/release.py" "${args[@]}"
