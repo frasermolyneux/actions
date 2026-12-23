@@ -13,7 +13,7 @@ first-party dependencies use commit-bound `$/` references.
 | Caller event | Entry point | Job permissions | Inputs and behavior |
 |---|---|---|---|
 | `pull_request` | `invision-app-release` composite | `contents: read` | Rebuilds the PR head package twice, with no release or promotion. |
-| `push` on `main` | `.github/workflows/invision-app-release.yml` | `contents: write` | Pass `app`. Publishes `v<version>` only when both the public and long versions in `applications/<app>/data/versions.json` increase. Automatically opens a test delivery PR. |
+| `push` on `main` | `.github/workflows/invision-app-release.yml` | `contents: write` | Pass `app`. Publishes `v<version>` only when both the public and long versions in `applications/<app>/data/versions.json` increase. Automatically opens a test delivery PR and queues its squash auto-merge. |
 | `workflow_dispatch` on `main` | `.github/workflows/invision-app-promote.yml` | `contents: read` | Pass `app`, `release-tag` (`vX.Y.Z`) and nonempty `reason`. Verifies existing release assets without rebuilding and opens a production delivery PR. |
 
 For parity checks in the same PR job, use the SHA-pinned `invision-app-release`
@@ -56,6 +56,17 @@ Each delivery creates a single PR commit adding only
 `invision-app-releases/<app>/<run_id>-<run_attempt>.tar`. The request binds the
 request ID, destination workload, archive path, release manifest identity,
 request time, triggering actor and reason. The tar is copied byte-for-byte; it
-is never extracted during delivery. This workflow neither merges the workload
-PR nor connects to the servers. The target's checks, merge policy and Ansible
-consumer determine whether installation happens.
+is never extracted during delivery. This workflow never connects to the servers.
+
+Test delivery then uses the same `xi-forums-release` installation token, which
+is restricted to `xi-forums-test`. It queues GitHub native squash auto-merge on
+the PR node with `expectedHeadOid` set to the commit it just created. That
+binding is checked only at enablement. Later pushes to the branch and the
+merge itself are governed by `xi-forums-test`'s ruleset (a PR plus the required
+`validate` check) and its base-branch validator for App PRs. If GitHub refuses
+to queue the merge, or reports a different head or method, the run fails and
+leaves the already-open PR link in its log and `pull-request-url` output. It
+never falls back to a direct merge. Production delivery never requests
+auto-merge, so its PR waits for a manual merge. A queued or completed merge
+authorizes installation, but the Ansible consumer determines whether
+installation actually happens.
