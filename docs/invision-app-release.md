@@ -29,6 +29,9 @@ source commit and release tag (`schemaVersion: 1`). Release retries reuse an
 existing release only when its assets and tag match. A partially uploaded draft
 or conflicting tag must be investigated; the workflow never overwrites assets.
 Package verification does not prove equivalence to a native Invision ACP export.
+Publication also rejects a missing tracked `lang.json` or `widgets.json` when
+an included `setup/upg_<longVersion>/data.json` enables that step. Package-only
+PR checks can still build historical source for native reconciliation.
 
 For production, set the caller repository variable
 `INVISION_PRODUCTION_ALLOWED_ACTORS` to a JSON array of GitHub logins, for example

@@ -69,7 +69,21 @@ def safe_path(name):
                for part in name.split("/"))
 
 
-def package(app, commit, output, version, long_version, repo):
+def require_upgrade_payloads(entries):
+    for path, (_, oid) in entries.items():
+        if not re.fullmatch(r"setup/upg_[0-9]+/data\.json", path):
+            continue
+        steps = json.loads(git("cat-file", "blob", oid)).get("steps", {})
+        require(isinstance(steps, dict), f"Invalid upgrade steps in {path}")
+        directory = path.removesuffix("data.json")
+        for step in ("lang", "widgets"):
+            enabled = steps.get(step, False)
+            require(type(enabled) is bool, f"Invalid {step} upgrade flag in {path}")
+            require(not enabled or f"{directory}{step}.json" in entries,
+                    f"Enabled upgrade step is missing {directory}{step}.json")
+
+
+def package(app, commit, output, version, long_version, repo, *, publishing=False):
     root = f"applications/{app}"
     metadata = json.loads(git("show", f"{commit}:{root}/data/application.json"))
     require(metadata.get("app_directory") == app, "Invision metadata names a different app")
@@ -88,6 +102,8 @@ def package(app, commit, output, version, long_version, repo):
         entries[name] = (mode, oid)
     require("data/application.json" in entries and "data/versions.json" in entries,
             "Archive is missing native Invision metadata")
+    if publishing:
+        require_upgrade_payloads(entries)
 
     output.mkdir()
     archive = output / f"{app}-{long_version}.tar"
@@ -186,7 +202,7 @@ def release_app(app, repo, work):
         return
     version, long_version = current
     output = work / "package"
-    archive = package(app, commit, output, version, long_version, repo)
+    archive = package(app, commit, output, version, long_version, repo, publishing=True)
     tag = f"v{version}"
     if git("tag", "--list", tag).strip():
         require(git("rev-parse", f"refs/tags/{tag}^{{commit}}").decode().strip() == commit,

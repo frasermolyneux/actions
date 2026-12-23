@@ -80,6 +80,19 @@ class PackageTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Unsupported archive entry"):
             release.package(APP, self.commit(), self.directory / "bad", "1.0.1", "10", REPO)
 
+    def test_publishing_requires_payloads_enabled_by_upgrade_metadata(self):
+        upgrade = self.app / "setup" / "upg_10"
+        upgrade.mkdir(parents=True)
+        release.write_json(upgrade / "data.json", {"steps": {"lang": True, "widgets": True}})
+        commit = self.commit()
+        release.package(APP, commit, self.directory / "pr-package", "1.0.1", "10", REPO)
+        for step in ("lang", "widgets"):
+            with self.assertRaisesRegex(ValueError, rf"setup/upg_10/{step}\.json"):
+                release.package(APP, commit, self.directory / "release", "1.0.1", "10", REPO, publishing=True)
+            release.write_json(upgrade / f"{step}.json", {"fixture": "payload"})
+            commit = self.commit()
+        release.package(APP, commit, self.directory / "release", "1.0.1", "10", REPO, publishing=True)
+
     def test_release_refuses_existing_tag_on_different_commit(self):
         release.write_json(self.versions, {"11": "1.0.2"})
         commit = self.commit()
