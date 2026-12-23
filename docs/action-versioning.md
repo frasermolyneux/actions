@@ -21,6 +21,12 @@ commit-bound `$/` dependencies require runner 2.336.0 or later. Exact external
 action pins must be updated explicitly when adopting new dependency releases:
 detecting a dependency change does not rewrite a pinned SHA.
 
+The `invision-app-release` package owns `.github/workflows/invision-app-release.yml`,
+`.github/workflows/invision-app-promote.yml` and its commit-bound
+`invision-app-release/` implementation. See the
+[Invision app release contract](invision-app-release.md) for caller inputs and
+promotion boundaries.
+
 ## Publishing Flow
 
 - Pushing to `main` runs the `actions-versioning` workflow, which installs `nbgv`, recomputes versions for the folders touched in the push, and emits three tag shapes for each updated action.

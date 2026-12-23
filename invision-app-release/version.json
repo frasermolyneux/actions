@@ -1,0 +1,11 @@
+{
+  "$schema": "https://raw.githubusercontent.com/dotnet/Nerdbank.GitVersioning/main/src/NerdBank.GitVersioning/version.schema.json",
+  "version": "1.0",
+  "inherit": false,
+  "pathFilters": [
+    ":/invision-app-release",
+    ":/.github/workflows/invision-app-release.yml",
+    ":/.github/workflows/invision-app-promote.yml"
+  ],
+  "publicReleaseRefSpec": ["^refs/heads/main$"]
+}

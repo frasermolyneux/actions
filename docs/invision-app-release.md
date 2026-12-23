@@ -1,0 +1,53 @@
+# Invision app releases
+
+Pin both reusable workflows and the package composite to the full commit SHA of
+an exact `invision-app-release/vX.Y.Z` tag. They are released together, and
+first-party dependencies use commit-bound `$/` references.
+
+| Caller repository (under `frasermolyneux`) | `app` |
+|---|---|
+| `invision-xtremeidiots` | `xicommunity` |
+| `invision-donations` | `xidonations` |
+| `portal-invision` | `portalintegration` |
+
+| Caller event | Entry point | Job permissions | Inputs and behavior |
+|---|---|---|---|
+| `pull_request` | `invision-app-release` composite | `contents: read` | Rebuilds the PR head package twice, with no release or promotion. |
+| `push` on `main` | `.github/workflows/invision-app-release.yml` | `contents: write` | Pass `app`. Publishes `v<version>` only when both the public and long versions in `applications/<app>/data/versions.json` increase. Automatically opens a test delivery PR. |
+| `workflow_dispatch` on `main` | `.github/workflows/invision-app-promote.yml` | `contents: read` | Pass `app`, `release-tag` (`vX.Y.Z`) and nonempty `reason`. Verifies existing release assets without rebuilding and opens a production delivery PR. |
+
+For parity checks in the same PR job, use the SHA-pinned `invision-app-release`
+composite after checking out the exact PR head with credential persistence
+disabled. Set `stage: package`, `app` and `source-commit` (the PR head SHA).
+Its `package-directory` output points to the archive and manifest.
+
+The archive is `<app>-<longVersion>.tar`. It contains sorted, tracked regular
+files relative to the app root, including `data/application.json`, but excluding
+`dev/`. Ownership and timestamps are zeroed. `manifest.json` binds the app,
+public version, integer `longVersion`, archive SHA-256, source repository,
+source commit and release tag (`schemaVersion: 1`). Release retries reuse an
+existing release only when its assets and tag match. A partially uploaded draft
+or conflicting tag must be investigated; the workflow never overwrites assets.
+Package verification does not prove equivalence to a native Invision ACP export.
+
+For production, set the caller repository variable
+`INVISION_PRODUCTION_ALLOWED_ACTORS` to a JSON array of GitHub logins, for example
+`["frasermolyneux"]`. Both the original actor and the triggering actor must match,
+including on reruns. An empty allowlist denies dispatch.
+
+The caller repository must configure the `forum-release` environment with
+deployment restricted to `main`, the `FORUM_RELEASE_APP_ID` environment variable
+and the `FORUM_RELEASE_APP_PEM` environment secret. The `xi-forums-release`
+GitHub App installation covers `xi-forums-test` and `xi-forums`, with Contents
+and Pull requests write permissions. The workflow requires nonempty credentials
+and mints a token restricted to the one destination only after admission and
+verification.
+
+Each delivery creates a single PR commit adding only
+`refresh-requests/<run_id>-<run_attempt>.json` and
+`invision-app-releases/<app>/<run_id>-<run_attempt>.tar`. The request binds the
+request ID, destination workload, archive path, release manifest identity,
+request time, triggering actor and reason. The tar is copied byte-for-byte; it
+is never extracted during delivery. This workflow neither merges the workload
+PR nor connects to the servers. The target's checks, merge policy and Ansible
+consumer determine whether installation happens.

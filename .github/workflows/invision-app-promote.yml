@@ -1,0 +1,75 @@
+name: Invision app promotion
+
+on:
+  workflow_call:
+    inputs:
+      app:
+        description: Invision application directory name.
+        required: true
+        type: string
+      release-tag:
+        description: Published vX.Y.Z tag.
+        required: true
+        type: string
+      reason:
+        description: Workload delivery request reason.
+        required: true
+        type: string
+    outputs:
+      delivery-pr:
+        description: Pull request opened in the workload repository.
+        value: ${{ jobs.deliver.outputs.pull-request-url }}
+
+permissions: {}
+
+jobs:
+  deliver:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    environment: forum-release
+    env:
+      INVISION_PRODUCTION_ALLOWED_ACTORS: ${{ vars.INVISION_PRODUCTION_ALLOWED_ACTORS }}
+      FORUM_RELEASE_APP_ID: ${{ vars.FORUM_RELEASE_APP_ID }}
+    outputs:
+      pull-request-url: ${{ steps.delivery.outputs.pull-request-url }}
+    steps:
+      - name: Authorize request and verify published assets
+        uses: $/invision-app-release
+        with:
+          stage: prepare
+          app: ${{ inputs.app }}
+          release-tag: ${{ inputs.release-tag }}
+          target: ${{ github.event_name == 'workflow_dispatch' && 'production' || 'test' }}
+          reason: ${{ inputs.reason }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - name: Require promotion credentials
+        shell: bash
+        env:
+          FORUM_RELEASE_APP_PEM: ${{ secrets.FORUM_RELEASE_APP_PEM }}
+        run: |
+          if [[ -z "$FORUM_RELEASE_APP_ID" || -z "$FORUM_RELEASE_APP_PEM" ]]; then
+            echo "::error::Configure FORUM_RELEASE_APP_ID and FORUM_RELEASE_APP_PEM in the forum-release environment."
+            exit 1
+          fi
+      - name: Mint a workload-scoped token
+        id: token
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          app-id: ${{ env.FORUM_RELEASE_APP_ID }}
+          private-key: ${{ secrets.FORUM_RELEASE_APP_PEM }}
+          owner: frasermolyneux
+          repositories: ${{ github.event_name == 'workflow_dispatch' && 'xi-forums' || 'xi-forums-test' }}
+          permission-contents: write
+          permission-pull-requests: write
+      - name: Open a workload delivery pull request
+        id: delivery
+        uses: $/invision-app-release
+        with:
+          stage: delivery
+          app: ${{ inputs.app }}
+          release-tag: ${{ inputs.release-tag }}
+          target: ${{ github.event_name == 'workflow_dispatch' && 'production' || 'test' }}
+        env:
+          GH_TOKEN: ${{ steps.token.outputs.token }}
