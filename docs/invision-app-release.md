@@ -22,8 +22,10 @@ disabled. Set `stage: package`, `app` and `source-commit` (the PR head SHA).
 Its `package-directory` output points to the archive and manifest.
 
 The archive is `<app>-<longVersion>.tar`. It contains sorted, tracked regular
-files relative to the app root, including `data/application.json`, but excluding
-`dev/`. Ownership and timestamps are zeroed. `manifest.json` binds the app,
+files relative to the app root, including `Application.php` and
+`data/application.json`, but excluding `dev/`. The package uses the forum
+installer's native path rules and 64 MiB archive limit. Ownership and timestamps
+are zeroed. `manifest.json` binds the app,
 public version, integer `longVersion`, archive SHA-256, source repository,
 source commit and release tag (`schemaVersion: 1`). Release retries reuse an
 existing release only when its assets and tag match. A partially uploaded draft

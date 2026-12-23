@@ -18,9 +18,21 @@ APPS = {
     "portalintegration": "portal-invision",
 }
 DESTINATIONS = {"test": "xi-forums-test", "production": "xi-forums"}
-VERSION = r"(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)"
-LONG_VERSION = r"[1-9][0-9]*"
+VERSION = r"(?:0|[1-9][0-9]{0,5})(?:\.(?:0|[1-9][0-9]{0,5})){2}"
+LONG_VERSION = r"[1-9][0-9]{0,9}"
 SHA = r"[0-9a-f]{40}"
+MAX_LONG_VERSION = 2_147_483_647
+MAX_ARCHIVE = 64 * 1024 * 1024
+MAX_METADATA = 64 * 1024
+MAX_MEMBERS = 10_000
+TAR_ROOTS = {
+    "Application.php", "api", "data", "extensions", "hooks", "interface", "listeners",
+    "modules", "setup", "sources", "tasks", "views", "widgets",
+}
+MANIFEST_FIELDS = {
+    "schemaVersion", "app", "version", "longVersion", "sha256", "sourceRepository",
+    "sourceCommit", "releaseTag",
+}
 
 
 def require(condition, message):
@@ -57,7 +69,8 @@ def source_repository(app):
 def app_version(revision, root):
     versions = json.loads(git("show", f"{revision}:{root}/data/versions.json"))
     require(isinstance(versions, dict) and versions and all(
-        re.fullmatch(LONG_VERSION, key) and isinstance(value, str) and re.fullmatch(VERSION, value)
+        re.fullmatch(LONG_VERSION, key) and int(key) <= MAX_LONG_VERSION
+        and isinstance(value, str) and re.fullmatch(VERSION, value)
         for key, value in versions.items()
     ), "Expected numeric Invision long versions mapped to X.Y.Z versions")
     long_version = max(versions, key=int)
@@ -65,8 +78,10 @@ def app_version(revision, root):
 
 
 def safe_path(name):
-    return all(re.fullmatch(r"[a-zA-Z0-9_.-]+", part) and part.lower() not in {".", "..", ".git"}
-               for part in name.split("/"))
+    parts = name.split("/")
+    return len(name) <= 240 and parts[0] in TAR_ROOTS and all(
+        re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9._-]*", part) for part in parts
+    )
 
 
 def require_upgrade_payloads(entries, long_version):
@@ -101,7 +116,8 @@ def package(app, commit, output, version, long_version, repo, *, publishing=Fals
                 f"Unsupported archive entry: {name!r}")
         require(name not in entries, f"Duplicate archive entry: {name!r}")
         entries[name] = (mode, oid)
-    require("data/application.json" in entries and "data/versions.json" in entries,
+    require(len(entries) <= MAX_MEMBERS, "Archive contains too many entries")
+    require({"Application.php", "data/application.json", "data/versions.json"} <= entries.keys(),
             "Archive is missing native Invision metadata")
     if publishing:
         require_upgrade_payloads(entries, long_version)
@@ -111,11 +127,13 @@ def package(app, commit, output, version, long_version, repo, *, publishing=Fals
     with tarfile.open(archive, "w", format=tarfile.USTAR_FORMAT) as tar:
         for name, (mode, oid) in sorted(entries.items()):
             content = git("cat-file", "blob", oid)
+            if name in {"data/application.json", "data/versions.json"}:
+                require(len(content) <= MAX_METADATA, f"Native metadata exceeds size limit: {name}")
             member = tarfile.TarInfo(name)
             member.mode = int(mode[-3:], 8)
             member.size = len(content)
             tar.addfile(member, io.BytesIO(content))
-    require(archive.stat().st_size <= 100 * 1024 * 1024, "Archive exceeds GitHub's file size limit")
+    require(archive.stat().st_size <= MAX_ARCHIVE, "Archive exceeds the installer size limit")
     write_json(output / "manifest.json", {
         "schemaVersion": 1, "app": app, "version": version, "longVersion": int(long_version),
         "sha256": digest(archive), "sourceRepository": repo, "sourceCommit": commit,
@@ -156,13 +174,15 @@ def validate_tag(tag):
 
 def validate_assets(app, repo, tag, directory):
     manifest = json.loads((directory / "manifest.json").read_text(encoding="utf-8"))
-    require(type(manifest.get("schemaVersion")) is int and manifest["schemaVersion"] == 1
+    require(isinstance(manifest, dict) and manifest.keys() == MANIFEST_FIELDS
+            and type(manifest.get("schemaVersion")) is int and manifest["schemaVersion"] == 1
             and manifest.get("app") == app and manifest.get("sourceRepository") == repo
             and manifest.get("releaseTag") == tag and manifest.get("version") == tag[1:]
-            and type(manifest.get("longVersion")) is int and manifest["longVersion"] > 0
+            and type(manifest.get("longVersion")) is int and 0 < manifest["longVersion"] <= MAX_LONG_VERSION
             and re.fullmatch(SHA, str(manifest.get("sourceCommit"))),
             "Release manifest does not match the requested app, repository or tag")
     archive = directory / f"{app}-{manifest['longVersion']}.tar"
+    require(0 < archive.stat().st_size <= MAX_ARCHIVE, "Release archive is empty or exceeds the installer size limit")
     require(digest(archive) == manifest.get("sha256"), "Release archive does not match the manifest digest")
     return manifest, archive
 
@@ -262,18 +282,22 @@ def verify_package(app, repo, commit, work):
 
 def prepare_delivery(app, repo, tag, target, reason, work):
     authorize_delivery(target)
-    require(reason.strip() and len(reason) <= 500, "Provide a delivery reason of at most 500 characters")
+    require(reason.strip() and reason.isprintable() and len(reason) <= 500,
+            "Provide a printable delivery reason of at most 500 characters")
     manifest, _, _ = download_assets(app, repo, tag, work / "release")
     if target == "test":
         require(manifest["sourceCommit"] == os.environ["GITHUB_SHA"], "Test release does not match the push")
     request_id = f"{os.environ['GITHUB_RUN_ID']}-{os.environ['GITHUB_RUN_ATTEMPT']}"
-    require(re.fullmatch(r"[1-9][0-9]*-[1-9][0-9]*", request_id), "Invalid GitHub run identity")
+    require(re.fullmatch(r"[1-9][0-9]{0,19}-[1-9][0-9]{0,9}", request_id), "Invalid GitHub run identity")
+    requested_by = os.environ["GITHUB_TRIGGERING_ACTOR"]
+    require(re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]{0,62}(?:\[bot\])?", requested_by),
+            "Invalid triggering actor login")
     request = {
         **manifest,
         "type": "invision-app-install", "workloadId": DESTINATIONS[target],
         "requestId": request_id, "archive": f"invision-app-releases/{app}/{request_id}.tar",
         "requestedAt": datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z"),
-        "requestedBy": os.environ["GITHUB_TRIGGERING_ACTOR"], "reason": reason,
+        "requestedBy": requested_by, "reason": reason,
     }
     write_json(work / "request.json", request)
 

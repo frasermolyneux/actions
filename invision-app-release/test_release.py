@@ -31,7 +31,7 @@ class PackageTests(unittest.TestCase):
         release.write_json(self.app / "data" / "application.json", {"app_directory": APP})
         self.versions = self.app / "data" / "versions.json"
         release.write_json(self.versions, {"9": "1.0.0", "10": "1.0.1"})
-        (self.app / "index.php").write_bytes(b"tracked\r\n")
+        (self.app / "Application.php").write_bytes(b"tracked\r\n")
         (self.app / "dev" / "only.json").touch()
         self.before = self.commit()
         replace_git = patch.object(release, "git", side_effect=self.git)
@@ -52,10 +52,10 @@ class PackageTests(unittest.TestCase):
             archive = release.package(APP, self.before, self.directory / folder, "1.0.1", "10", REPO)
             self.assertEqual(archive.name, "xicommunity-10.tar")
             with tarfile.open(archive) as tar:
-                self.assertEqual(tar.getnames(), ["data/application.json", "data/versions.json", "index.php"])
-                self.assertEqual(tar.extractfile("index.php").read(), self.git("show", "HEAD:applications/xicommunity/index.php"))
+                self.assertEqual(tar.getnames(), ["Application.php", "data/application.json", "data/versions.json"])
+                self.assertEqual(tar.extractfile("Application.php").read(), b"tracked\r\n")
                 self.assertTrue(all(member.mtime == member.uid == member.gid == 0 for member in tar))
-            (self.app / "index.php").write_bytes(b"uncommitted")
+            (self.app / "Application.php").write_bytes(b"uncommitted")
             (self.app / "untracked.txt").touch()
         self.assertEqual((self.directory / "first" / archive.name).read_bytes(), archive.read_bytes())
         manifest, _ = release.validate_assets(APP, REPO, "v1.0.1", archive.parent)
@@ -76,7 +76,7 @@ class PackageTests(unittest.TestCase):
         self.assertEqual(release.version_change(same, self.commit(), root), ("1.0.2", "11"))
 
     def test_package_rejects_nonportable_paths(self):
-        (self.app / "unsafe name").touch()
+        (self.app / "data" / "unsafe name").touch()
         with self.assertRaisesRegex(ValueError, "Unsupported archive entry"):
             release.package(APP, self.commit(), self.directory / "bad", "1.0.1", "10", REPO)
 
