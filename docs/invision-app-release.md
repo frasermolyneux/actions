@@ -31,6 +31,8 @@ source commit and release tag (`schemaVersion: 1`). Release retries reuse an
 existing release only when its assets and tag match. A partially uploaded draft
 or conflicting tag must be investigated; the workflow never overwrites assets.
 Package verification does not prove equivalence to a native Invision ACP export.
+Package verification and publication reject upgrade metadata whose ID or display
+name disagrees with the upgrade directory or `data/versions.json`.
 Publication also rejects a missing tracked `lang.json` or `widgets.json` when
 `setup/upg_<longVersion>/data.json` enables that step for a version newer than
 the push base and up to the newly published version. This does not reinterpret

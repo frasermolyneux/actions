@@ -80,16 +80,24 @@ class PackageTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Unsupported archive entry"):
             release.package(APP, self.commit(), self.directory / "bad", "1.0.1", "10", REPO)
 
+    def test_package_rejects_stale_upgrade_id_or_name(self):
+        upgrade = self.app / "setup" / "upg_10"
+        upgrade.mkdir(parents=True)
+        for metadata in ({"id": 9, "name": "1.0.1"}, {"id": 10, "name": "1.0.0"}):
+            release.write_json(upgrade / "data.json", metadata)
+            with self.assertRaisesRegex(ValueError, "Upgrade metadata does not match data/versions.json"):
+                release.package(APP, self.commit(), self.directory / "package", "1.0.1", "10", REPO)
+
     def test_publishing_requires_payloads_enabled_by_upgrade_metadata(self):
         upgrade = self.app / "setup" / "upg_11"
         upgrade.mkdir(parents=True)
-        release.write_json(upgrade / "data.json", {"steps": {"lang": True}})
+        release.write_json(upgrade / "data.json", {"id": 11, "name": "1.0.2", "steps": {"lang": True}})
         current = self.app / "setup" / "upg_12"
         current.mkdir()
-        release.write_json(current / "data.json", {"steps": {"widgets": True}})
+        release.write_json(current / "data.json", {"id": 12, "name": "1.0.3", "steps": {"widgets": True}})
         historical = self.app / "setup" / "upg_10"
         historical.mkdir()
-        release.write_json(historical / "data.json", {"steps": {"lang": True}})
+        release.write_json(historical / "data.json", {"id": 10, "name": "1.0.1", "steps": {"lang": True}})
         release.write_json(self.versions, {"10": "1.0.1", "11": "1.0.2", "12": "1.0.3"})
         commit = self.commit()
         release.package(APP, commit, self.directory / "pr-package", "1.0.3", "12", REPO)

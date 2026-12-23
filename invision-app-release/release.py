@@ -66,13 +66,18 @@ def source_repository(app):
     return repo
 
 
-def app_version(revision, root):
+def app_versions(revision, root):
     versions = json.loads(git("show", f"{revision}:{root}/data/versions.json"))
     require(isinstance(versions, dict) and versions and all(
         re.fullmatch(LONG_VERSION, key) and int(key) <= MAX_LONG_VERSION
         and isinstance(value, str) and re.fullmatch(VERSION, value)
         for key, value in versions.items()
     ), "Expected numeric Invision long versions mapped to X.Y.Z versions")
+    return versions
+
+
+def app_version(revision, root):
+    versions = app_versions(revision, root)
     long_version = max(versions, key=int)
     return versions[long_version], long_version
 
@@ -84,13 +89,23 @@ def safe_path(name):
     )
 
 
-def require_upgrade_payloads(entries, previous_long_version, long_version):
+def require_upgrade_metadata(entries, versions, previous_long_version, long_version):
     for path, (_, oid) in entries.items():
         match = re.fullmatch(r"setup/upg_([1-9][0-9]{0,9})/data\.json", path)
-        if not match or not previous_long_version < int(match[1]) <= long_version:
+        if not match:
+            require(not re.fullmatch(r"setup/upg_[^/]+/data\.json", path),
+                    f"Invalid upgrade directory: {path}")
+            continue
+        upgrade_version = int(match[1])
+        upgrade = json.loads(git("cat-file", "blob", oid))
+        require(isinstance(upgrade, dict) and type(upgrade.get("id")) is int
+                and upgrade["id"] == upgrade_version and match[1] in versions
+                and upgrade.get("name") == versions[match[1]],
+                f"Upgrade metadata does not match data/versions.json: {path}")
+        if previous_long_version is None or not previous_long_version < upgrade_version <= long_version:
             continue
         directory = path.removesuffix("data.json")
-        steps = json.loads(git("cat-file", "blob", oid)).get("steps", {})
+        steps = upgrade.get("steps", {})
         require(isinstance(steps, dict), f"Invalid upgrade steps in {path}")
         for step in ("lang", "widgets"):
             enabled = steps.get(step, False)
@@ -119,8 +134,7 @@ def package(app, commit, output, version, long_version, repo, *, previous_long_v
     require(len(entries) <= MAX_MEMBERS, "Archive contains too many entries")
     require({"Application.php", "data/application.json", "data/versions.json"} <= entries.keys(),
             "Archive is missing native Invision metadata")
-    if previous_long_version is not None:
-        require_upgrade_payloads(entries, previous_long_version, int(long_version))
+    require_upgrade_metadata(entries, app_versions(commit, root), previous_long_version, int(long_version))
 
     output.mkdir()
     archive = output / f"{app}-{long_version}.tar"
