@@ -258,6 +258,35 @@ class DeliveryTests(unittest.TestCase):
         self.assertNotEqual(requests[0]["archive"], requests[1]["archive"])
         self.assertEqual(requests[0]["sourceCommit"], requests[1]["sourceCommit"])
 
+    def test_existing_request_identity_is_rejected_without_writing(self):
+        with tempfile.TemporaryDirectory() as directory:
+            work = Path(directory)
+            archive = work / "xicommunity-10.tar"
+            archive.write_bytes(b"published archive")
+            manifest = {
+                "schemaVersion": 1, "app": APP, "version": "1.0.1", "longVersion": 10,
+                "sha256": release.digest(archive), "sourceRepository": REPO, "sourceCommit": COMMIT,
+                "releaseTag": "v1.0.1",
+            }
+            environment = {
+                "GITHUB_EVENT_NAME": "workflow_dispatch", "GITHUB_SHA": "b" * 40,
+                "GITHUB_RUN_ID": "123", "GITHUB_RUN_ATTEMPT": "2",
+                "GITHUB_ACTOR": "owner", "GITHUB_TRIGGERING_ACTOR": "owner",
+                "INVISION_PRODUCTION_ALLOWED_ACTORS": '["owner"]',
+            }
+            responses = [
+                {"object": {"sha": "base"}}, {"tree": {"sha": "base-tree"}},
+                {"truncated": False, "tree": [{"path": "refresh-requests/123-2.json"}]},
+            ]
+            with (patch.dict(os.environ, environment, clear=True),
+                  patch.object(release, "download_assets", return_value=(manifest, archive, False)),
+                  patch.object(release, "validate_assets", return_value=(manifest, archive)),
+                  patch.object(release, "api", side_effect=responses) as api):
+                release.prepare_delivery(APP, REPO, "v1.0.1", "test", "Retry", work, True)
+                with self.assertRaisesRegex(ValueError, "delivery path already exists"):
+                    release.open_delivery(APP, REPO, "v1.0.1", "test", work, True)
+                self.assertEqual(api.call_count, 3)
+
     def test_push_delivery_still_requires_matching_source(self):
         with tempfile.TemporaryDirectory() as directory:
             manifest = {"sourceCommit": COMMIT}
