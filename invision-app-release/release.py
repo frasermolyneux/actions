@@ -263,18 +263,19 @@ def set_output(key, value):
         print(f"{key}={value}", file=file)
 
 
-def authorize_delivery(target):
+def authorize_delivery(target, test_redelivery=False):
     event = os.environ["GITHUB_EVENT_NAME"]
-    if target == "test":
-        require(event == "push", "Test delivery requires a main push")
+    if target == "test" and event == "push" and not test_redelivery:
         return
-    require(event == "workflow_dispatch", "Production delivery requires workflow_dispatch")
+    require(event == "workflow_dispatch" and
+            ((target == "test" and test_redelivery) or (target == "production" and not test_redelivery)),
+            "Delivery requires a main push or an explicit manual promotion or test redelivery")
     actors = json.loads(os.environ.get("INVISION_PRODUCTION_ALLOWED_ACTORS") or "[]")
     require(isinstance(actors, list) and all(isinstance(actor, str) and actor for actor in actors),
             "INVISION_PRODUCTION_ALLOWED_ACTORS must be a JSON array of GitHub logins")
     actors = {actor.lower() for actor in actors}
     require(all(os.environ[key].lower() in actors for key in ("GITHUB_ACTOR", "GITHUB_TRIGGERING_ACTOR")),
-            "Production delivery requires both the original actor and the triggering actor to be allowlisted")
+            "Manual delivery requires both the original actor and the triggering actor to be allowlisted")
 
 
 def require_checkout(commit):
@@ -295,12 +296,12 @@ def verify_package(app, repo, commit, work):
     set_output("package-directory", str(first.parent))
 
 
-def prepare_delivery(app, repo, tag, target, reason, work):
-    authorize_delivery(target)
+def prepare_delivery(app, repo, tag, target, reason, work, test_redelivery=False):
+    authorize_delivery(target, test_redelivery)
     require(reason.strip() and reason.isprintable() and len(reason) <= 500,
             "Provide a printable delivery reason of at most 500 characters")
     manifest, _, _ = download_assets(app, repo, tag, work / "release")
-    if target == "test":
+    if target == "test" and not test_redelivery:
         require(manifest["sourceCommit"] == os.environ["GITHUB_SHA"], "Test release does not match the push")
     request_id = f"{os.environ['GITHUB_RUN_ID']}-{os.environ['GITHUB_RUN_ATTEMPT']}"
     require(re.fullmatch(r"[1-9][0-9]{0,19}-[1-9][0-9]{0,9}", request_id), "Invalid GitHub run identity")
@@ -317,8 +318,8 @@ def prepare_delivery(app, repo, tag, target, reason, work):
     write_json(work / "request.json", request)
 
 
-def open_delivery(app, repo, tag, target, work):
-    authorize_delivery(target)
+def open_delivery(app, repo, tag, target, work, test_redelivery=False):
+    authorize_delivery(target, test_redelivery)
     manifest, archive = validate_assets(app, repo, tag, work / "release")
     request_file = work / "request.json"
     request = json.loads(request_file.read_text(encoding="utf-8"))
@@ -388,6 +389,7 @@ def main():
     parser.add_argument("--tag", default="")
     parser.add_argument("--target", choices=DESTINATIONS)
     parser.add_argument("--reason", default="")
+    parser.add_argument("--test-redelivery", choices=("true", "false"), default="false")
     args = parser.parse_args()
     repo = source_repository(args.app)
     work = Path(os.environ["RUNNER_TEMP"]) / "invision-app-release"
@@ -401,9 +403,9 @@ def main():
         release_app(args.app, repo, work)
     elif args.stage == "prepare":
         work.mkdir()
-        prepare_delivery(args.app, repo, args.tag, args.target, args.reason, work)
+        prepare_delivery(args.app, repo, args.tag, args.target, args.reason, work, args.test_redelivery == "true")
     else:
-        open_delivery(args.app, repo, args.tag, args.target, work)
+        open_delivery(args.app, repo, args.tag, args.target, work, args.test_redelivery == "true")
 
 
 if __name__ == "__main__":

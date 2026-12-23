@@ -15,6 +15,7 @@ first-party dependencies use commit-bound `$/` references.
 | `pull_request` | `invision-app-release` composite | `contents: read` | Rebuilds the PR head package twice, with no release or promotion. |
 | `push` on `main` | `.github/workflows/invision-app-release.yml` | `contents: write` | Pass `app`. Publishes `v<version>` only when both the public and long versions in `applications/<app>/data/versions.json` increase. Automatically opens a test delivery PR and queues its squash auto-merge. |
 | `workflow_dispatch` on `main` | `.github/workflows/invision-app-promote.yml` | `contents: read` | Pass `app`, `release-tag` (`vX.Y.Z`) and nonempty `reason`. Verifies existing release assets without rebuilding and opens a production delivery PR. |
+| `workflow_dispatch` on `main` | `.github/workflows/invision-app-promote.yml` | `contents: read` | Pass `app`, `release-tag`, nonempty `reason` and `test-redelivery: true`. Verifies an existing published release and opens a new test delivery PR without rebuilding or publishing. |
 
 For parity checks in the same PR job, use the SHA-pinned `invision-app-release`
 composite after checking out the exact PR head with credential persistence
@@ -38,10 +39,16 @@ Publication also rejects a missing tracked `lang.json` or `widgets.json` when
 the push base and up to the newly published version. This does not reinterpret
 preserved historical upgrade metadata.
 
-For production, set the caller repository variable
+For production promotion and manual test redelivery, set the caller repository variable
 `INVISION_PRODUCTION_ALLOWED_ACTORS` to a JSON array of GitHub logins, for example
 `["frasermolyneux"]`. Both the original actor and the triggering actor must match,
 including on reruns. An empty allowlist denies dispatch.
+
+The test-redelivery dispatch runs at current main; the archived source is the
+release tag's commit, which may be older than the dispatch revision. The
+published manifest, archive digest and tag commit must agree. Each deliberate
+dispatch creates a new run-based request ID; it does not retry or clear the
+terminal state or holds of a previous installation.
 
 The caller repository must configure the `forum-release` environment with
 deployment restricted to `main`, the `FORUM_RELEASE_APP_ID` environment variable
@@ -51,7 +58,7 @@ and Pull requests write permissions. The workflow requires nonempty credentials
 and mints a token restricted to the one destination only after admission and
 verification.
 
-Both the automatic release caller and the production promotion caller must pass
+The automatic release caller and both manual delivery callers must pass
 the named secret to their reusable workflow job, even when it exists only in
 the environment:
 
@@ -81,7 +88,8 @@ merge itself are governed by `xi-forums-test`'s ruleset (a PR plus the required
 `validate` check) and its base-branch validator for App PRs. If GitHub refuses
 to queue the merge, or reports a different head or method, the run fails and
 leaves the already-open PR link in its log and `pull-request-url` output. It
-never falls back to a direct merge. Production delivery never requests
+never falls back to a direct merge; the normal reviewed PR merge remains
+available after its required checks succeed. Production delivery never requests
 auto-merge, so its PR waits for a manual merge. A queued or completed merge
 authorizes installation, but the Ansible consumer determines whether
 installation actually happens.

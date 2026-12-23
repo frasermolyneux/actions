@@ -15,6 +15,11 @@ on:
         description: Workload delivery request reason.
         required: true
         type: string
+      test-redelivery:
+        description: Redeliver an existing release to test instead of promoting to production.
+        required: false
+        type: boolean
+        default: false
     secrets:
       FORUM_RELEASE_APP_PEM:
         required: true
@@ -43,8 +48,9 @@ jobs:
           stage: prepare
           app: ${{ inputs.app }}
           release-tag: ${{ inputs.release-tag }}
-          target: ${{ github.event_name == 'workflow_dispatch' && 'production' || 'test' }}
+          target: ${{ github.event_name == 'workflow_dispatch' && !inputs.test-redelivery && 'production' || 'test' }}
           reason: ${{ inputs.reason }}
+          test-redelivery: ${{ inputs.test-redelivery }}
         env:
           GH_TOKEN: ${{ github.token }}
       - name: Require promotion credentials
@@ -63,7 +69,7 @@ jobs:
           app-id: ${{ env.FORUM_RELEASE_APP_ID }}
           private-key: ${{ secrets.FORUM_RELEASE_APP_PEM }}
           owner: frasermolyneux
-          repositories: ${{ github.event_name == 'workflow_dispatch' && 'xi-forums' || 'xi-forums-test' }}
+          repositories: ${{ github.event_name == 'workflow_dispatch' && !inputs.test-redelivery && 'xi-forums' || 'xi-forums-test' }}
           permission-contents: write
           permission-pull-requests: write
       - name: Open a workload delivery pull request
@@ -73,6 +79,7 @@ jobs:
           stage: delivery
           app: ${{ inputs.app }}
           release-tag: ${{ inputs.release-tag }}
-          target: ${{ github.event_name == 'workflow_dispatch' && 'production' || 'test' }}
+          target: ${{ github.event_name == 'workflow_dispatch' && !inputs.test-redelivery && 'production' || 'test' }}
+          test-redelivery: ${{ inputs.test-redelivery }}
         env:
           GH_TOKEN: ${{ steps.token.outputs.token }}
