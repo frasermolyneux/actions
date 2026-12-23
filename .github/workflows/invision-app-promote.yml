@@ -15,6 +15,9 @@ on:
         description: Workload delivery request reason.
         required: true
         type: string
+    secrets:
+      FORUM_RELEASE_APP_PEM:
+        required: true
     outputs:
       delivery-pr:
         description: Pull request opened in the workload repository.

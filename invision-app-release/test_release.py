@@ -9,11 +9,32 @@ import unittest
 from unittest.mock import patch
 
 import release
+import yaml
 
 
 APP = "xicommunity"
 REPO = "frasermolyneux/invision-xtremeidiots"
 COMMIT = "a" * 40
+
+
+class WorkflowSecretTests(unittest.TestCase):
+    def test_environment_secret_is_declared_and_forwarded_through_both_calls(self):
+        workflows = Path(__file__).resolve().parent.parent / ".github" / "workflows"
+
+        def load(name):
+            return yaml.safe_load((workflows / name).read_text(encoding="utf-8"))
+
+        release_workflow = load("invision-app-release.yml")
+        promote_workflow = load("invision-app-promote.yml")
+        name = "FORUM_RELEASE_APP_PEM"
+        for workflow in (release_workflow, promote_workflow):
+            self.assertTrue(workflow[True]["workflow_call"]["secrets"][name]["required"])
+        deliver = release_workflow["jobs"]["deliver"]
+        self.assertEqual(deliver["secrets"][name], "${{ secrets.FORUM_RELEASE_APP_PEM }}")
+        job = promote_workflow["jobs"]["deliver"]
+        self.assertEqual(job["environment"], "forum-release")
+        token = next(step for step in job["steps"] if step.get("id") == "token")
+        self.assertEqual(token["with"]["private-key"], "${{ secrets.FORUM_RELEASE_APP_PEM }}")
 
 
 class PackageTests(unittest.TestCase):

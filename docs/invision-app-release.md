@@ -51,6 +51,21 @@ and Pull requests write permissions. The workflow requires nonempty credentials
 and mints a token restricted to the one destination only after admission and
 verification.
 
+Both the automatic release caller and the production promotion caller must pass
+the named secret to their reusable workflow job, even when it exists only in
+the environment:
+
+```yaml
+    secrets:
+      FORUM_RELEASE_APP_PEM: ${{ secrets.FORUM_RELEASE_APP_PEM }}
+```
+
+The shared release workflow forwards it again to the nested promotion workflow.
+GitHub selects the `forum-release` environment secret in the promotion job.
+Secret metadata alone does not establish that the credential is nonempty or
+valid; do not print the key while diagnosing a failure. The `v2` contract
+requires the named secret mapping on both callers.
+
 Each delivery creates a single PR commit adding only
 `refresh-requests/<run_id>-<run_attempt>.json` and
 `invision-app-releases/<app>/<run_id>-<run_attempt>.tar`. The request binds the
