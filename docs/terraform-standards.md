@@ -317,9 +317,10 @@ callers using an older exact or minor tag retain the old behavior.
 
 ## Release operation
 
-There is no publication dispatch or dispatch input. A reviewed push/merge to
-`main` triggers `actions-versioning`; it computes the changed-action dependency
-closure and publishes policy, setup, receipt and plan storage before their operation
+A reviewed push/merge to `main` triggers `actions-versioning`, which also runs
+hourly and on manual dispatch (no inputs) to recover releases from merges that
+started no push run. It computes the changed-action dependency
+closure since each package's latest release and publishes policy, setup, receipt and plan storage before their operation
 consumers. Setup and
 receipt sibling references use `$/`, binding the executable closure to the same
 actions commit. Exact patch tags point to that main commit; the workflow then

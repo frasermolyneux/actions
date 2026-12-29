@@ -29,7 +29,9 @@ promotion boundaries.
 
 ## Publishing Flow
 
-- Pushing to `main` runs the `actions-versioning` workflow, which installs `nbgv`, recomputes versions for the folders touched in the push, and emits three tag shapes for each updated action.
+- The `actions-versioning` workflow runs on every push to `main`, hourly and on manual dispatch. It compares each package's release paths between its highest exact patch tag and the current `main` tip, then emits three tag shapes for each package that differs. A package with no exact tag is released.
+- The hourly run matters because merges made with `GITHUB_TOKEN`, including Dependabot auto-merge, start no push workflow. Their releases appear on the next scheduled run, or dispatch the workflow to publish sooner.
+- Each package's tags are pushed atomically and an exact patch tag is never forced. After a failed run, the next one retries whatever is still unreleased. A `version.json` behind the latest release fails the run.
 - The `ACTIONS` array is release order, not just a catalog. Put new dependencies before their consumers (for example, `dotnet-test-report`, then `dotnet-test`, then the CI wrappers) so a partial release cannot publish a wrapper pointing at missing tags.
 - Consumers should resolve the latest reviewed exact patch tag to its full commit SHA, pin that SHA, and retain the tag as a comment. Recheck the tag after each prerequisite release.
 - To bump a major or minor version, edit the corresponding folder's `version.json` before merging to `main`; the release workflow allocates the next patch after the highest existing exact patch tag.

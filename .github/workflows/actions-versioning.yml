@@ -4,11 +4,20 @@ on:
   push:
     branches:
       - main
+  # Merges made with GITHUB_TOKEN (Dependabot auto-merge) raise no push run.
+  schedule:
+    - cron: "17 * * * *"
+  workflow_dispatch:
 
 permissions: {}
 
+concurrency:
+  group: actions-versioning
+  cancel-in-progress: false
+
 jobs:
   tag-actions:
+    if: github.ref == 'refs/heads/main'
     permissions:
       contents: write
     runs-on: ubuntu-latest
@@ -16,14 +25,10 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
+          # Always release the current tip, so a queued run never tags stale content.
+          ref: main
           fetch-depth: 0
           fetch-tags: true
-
-      - name: Install Nerdbank.GitVersioning
-        run: |
-          dotnet tool uninstall --global nbgv || true
-          dotnet tool install --global nbgv --version 3.9.50
-          echo "PATH=$PATH:$HOME/.dotnet/tools" >> "$GITHUB_ENV"
 
       - name: Detect changed actions
         id: filter
@@ -90,12 +95,6 @@ jobs:
             terraform-state-rm
           )
 
-          BEFORE="${{ github.event.before }}"
-          if [[ "$BEFORE" == "0000000000000000000000000000000000000000" ]]; then
-            BEFORE=$(git rev-list --max-parents=0 HEAD)
-          fi
-
-          CHANGED=$(git diff --name-only "$BEFORE" "${{ github.sha }}")
           SELECTED=()
           for ACTION in "${ACTIONS[@]}"; do
             if [[ "$ACTION" == "repository-analysis" ]]; then
@@ -130,7 +129,14 @@ jobs:
             else
               PATTERN="^${ACTION}/"
             fi
-            if echo "$CHANGED" | grep -Eq "$PATTERN"; then
+            # Compare with the last release, not the last push, so missed runs are recovered.
+            LATEST=$(git tag -l "${ACTION}/v*" | { grep -E "^${ACTION}/v[0-9]+\.[0-9]+\.[0-9]+$" || true; } | sort -V | tail -n 1)
+            if [[ -z "$LATEST" ]]; then
+              SELECTED+=("$ACTION")
+              continue
+            fi
+            CHANGED=$(git diff --no-renames --name-only "$LATEST" HEAD)
+            if grep -Eq "$PATTERN" <<< "$CHANGED"; then
               SELECTED+=("$ACTION")
             fi
           done
@@ -141,6 +147,13 @@ jobs:
           else
             echo "Changed actions: ${SELECTED[*]}"
           fi
+
+      - name: Install Nerdbank.GitVersioning
+        if: steps.filter.outputs.actions != ''
+        run: |
+          dotnet tool uninstall --global nbgv || true
+          dotnet tool install --global nbgv --version 3.9.50
+          echo "PATH=$PATH:$HOME/.dotnet/tools" >> "$GITHUB_ENV"
 
       - name: Tag updated actions
         if: steps.filter.outputs.actions != ''
@@ -166,56 +179,45 @@ jobs:
               exit 1
             fi
 
-            PATCH_TAG_PREFIX="${ACTION}/v${MAJOR_MINOR}."
-            CURRENT_PATCH_TAG=
-            while IFS= read -r TAG; do
-              if [[ "$TAG" == ${PATCH_TAG_PREFIX}* ]]; then
-                PATCH="${TAG#"${PATCH_TAG_PREFIX}"}"
-                if [[ "$PATCH" =~ ^[0-9]+$ ]]; then
-                  CURRENT_PATCH_TAG="$TAG"
-                  break
-                fi
+            # A version.json behind the last release would republish on every run.
+            LATEST=$(git tag -l "${ACTION}/v*" | { grep -E "^${ACTION}/v[0-9]+\.[0-9]+\.[0-9]+$" || true; } | sort -V | tail -n 1)
+            if [[ -n "$LATEST" ]]; then
+              LATEST_LINE="${LATEST#"${ACTION}"/v}"
+              LATEST_LINE="${LATEST_LINE%.*}"
+              if [[ "$(printf '%s\n%s\n' "$LATEST_LINE" "$MAJOR_MINOR" | sort -V | tail -n 1)" != "$MAJOR_MINOR" ]]; then
+                echo "$ACTION/version.json ($MAJOR_MINOR) is behind released $LATEST"
+                exit 1
               fi
-            done < <(git tag --points-at "${GITHUB_SHA}")
-
-            if [[ -n "$CURRENT_PATCH_TAG" ]]; then
-              VERSION="${CURRENT_PATCH_TAG#"${ACTION}"/v}"
-              PATCH_TAG="$CURRENT_PATCH_TAG"
-              echo "Commit already has $PATCH_TAG. Refreshing rolling tags."
-            else
-              LAST_PATCH=
-              while IFS= read -r TAG; do
-                PATCH="${TAG#"${PATCH_TAG_PREFIX}"}"
-                if [[ "$PATCH" =~ ^[0-9]+$ ]]; then
-                  if [[ -z "$LAST_PATCH" ]]; then
-                    LAST_PATCH="$PATCH"
-                  elif (( PATCH > LAST_PATCH )); then
-                    LAST_PATCH="$PATCH"
-                  fi
-                fi
-              done < <(git tag -l "${PATCH_TAG_PREFIX}*")
-
-              if [[ -n "$LAST_PATCH" ]]; then
-                NEXT_PATCH=$((LAST_PATCH + 1))
-              else
-                NEXT_PATCH=0
-              fi
-
-              VERSION="${MAJOR_MINOR}.${NEXT_PATCH}"
-              PATCH_TAG="${ACTION}/v${VERSION}"
-              git tag "$PATCH_TAG"
-              git push origin "$PATCH_TAG"
-              echo "Published $PATCH_TAG"
             fi
 
+            PATCH_TAG_PREFIX="${ACTION}/v${MAJOR_MINOR}."
+            LAST_PATCH=
+            while IFS= read -r TAG; do
+              PATCH="${TAG#"${PATCH_TAG_PREFIX}"}"
+              if [[ "$PATCH" =~ ^[0-9]+$ ]]; then
+                if [[ -z "$LAST_PATCH" ]]; then
+                  LAST_PATCH="$PATCH"
+                elif (( PATCH > LAST_PATCH )); then
+                  LAST_PATCH="$PATCH"
+                fi
+              fi
+            done < <(git tag -l "${PATCH_TAG_PREFIX}*")
+
+            if [[ -n "$LAST_PATCH" ]]; then
+              NEXT_PATCH=$((LAST_PATCH + 1))
+            else
+              NEXT_PATCH=0
+            fi
+
+            PATCH_TAG="${ACTION}/v${MAJOR_MINOR}.${NEXT_PATCH}"
             MAJOR_TAG="${ACTION}/v${MAJOR}"
             MINOR_TAG="${ACTION}/v${MAJOR_MINOR}"
 
+            git tag "$PATCH_TAG"
             git tag -f "$MAJOR_TAG"
-            git push --force origin "$MAJOR_TAG"
-            echo "Updated rolling tag $MAJOR_TAG"
-
             git tag -f "$MINOR_TAG"
-            git push --force origin "$MINOR_TAG"
-            echo "Updated rolling tag $MINOR_TAG"
+            # All or nothing: an existing patch tag is never forced, and a failed
+            # release leaves no partial state, so the next run retries it.
+            git push --atomic origin "refs/tags/$PATCH_TAG" "+refs/tags/$MAJOR_TAG" "+refs/tags/$MINOR_TAG"
+            echo "Published $PATCH_TAG and updated $MAJOR_TAG, $MINOR_TAG"
           done
