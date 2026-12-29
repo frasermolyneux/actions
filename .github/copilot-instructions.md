@@ -32,7 +32,7 @@ For action implementation changes, also exercise the affected commands or a repr
 
 ## Versioning and releases
 
-Nerdbank.GitVersioning operates independently in each action folder. Update that folder's `version.json` for feature or breaking changes; patch versions are derived from commit history. Pushes to `main` run `.github/workflows/actions-versioning.yml`, which tags only changed action folders with `<folder>/vX.Y.Z`, `<folder>/vX.Y`, and `<folder>/vX`.
+Nerdbank.GitVersioning operates independently in each action folder. Update that folder's `version.json` for feature or breaking changes; patch versions are allocated from existing tags. `.github/workflows/actions-versioning.yml` runs on pushes to `main`, hourly and on dispatch, and tags only action folders that differ from their latest release with `<folder>/vX.Y.Z`, `<folder>/vX.Y`, and `<folder>/vX`.
 
 When adding an action, include both required files and add its folder name to the workflow's `ACTIONS` array.
 
